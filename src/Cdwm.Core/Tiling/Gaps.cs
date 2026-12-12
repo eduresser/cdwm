@@ -10,9 +10,21 @@ public readonly record struct Gaps(int Inner, int Outer)
     // neighbours are always exactly Inner apart); a side facing the area edge gets the whole inner gap.
     public Rect InsetLeaf(Rect slot, Neighbours neighbours)
     {
+        var (left, top, right, bottom) = LeafInsets(neighbours);
+        return slot.Inset(left, top, right, bottom);
+    }
+
+    public int LeafInsetAlong(Axis axis, Neighbours neighbours)
+    {
+        var (left, top, right, bottom) = LeafInsets(neighbours);
+        return axis == Axis.Row ? left + right : top + bottom;
+    }
+
+    private (int Left, int Top, int Right, int Bottom) LeafInsets(Neighbours neighbours)
+    {
         var leading = Inner / 2;
         var trailing = Inner - leading;
-        return slot.Inset(
+        return (
             neighbours.Left ? leading : Inner,
             neighbours.Top ? leading : Inner,
             neighbours.Right ? trailing : Inner,
