@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Cdwm.slnx
+
+      - name: Build
+        run: dotnet build Cdwm.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test --project tests/Cdwm.Core.Tests/Cdwm.Core.Tests.csproj -c Release
