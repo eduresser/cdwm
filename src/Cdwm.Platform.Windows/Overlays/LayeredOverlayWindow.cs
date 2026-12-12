@@ -1,0 +1,341 @@
+using System.Runtime.InteropServices;
+using Cdwm.Core.Geometry;
+using Cdwm.Core.Manager;
+using Cdwm.Platform.Windows.Interop;
+
+namespace Cdwm.Platform.Windows.Overlays;
+
+public delegate void OverlayPainter(Span<uint> premultipliedPixels);
+
+// A click-through, never-activated popup painted from a premultiplied 32-bpp DIB. UI thread only.
+public sealed class LayeredOverlayWindow : IDisposable
+{
+    private const string Area = "overlays";
+    private const string WindowClassName = "CdwmOverlay";
+
+    [ThreadStatic]
+    private static IPublicVirtualDesktopManager? t_desktops;
+
+    private static bool s_classRegistered;
+
+    private readonly ILog _log;
+    private readonly string _name;
+    private nint _hwnd;
+    private nint _memoryDc;
+    private nint _bitmap;
+    private nint _initialBitmap;
+    private unsafe void* _bits;
+    private int _width;
+    private int _height;
+
+    public LayeredOverlayWindow(ILog log, string name)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        _log = log;
+        _name = name;
+        _hwnd = Create();
+    }
+
+    public WindowId Handle => new(_hwnd);
+
+    public bool IsVisible { get; private set; }
+
+    // painter is null when only the position or z-order changed; the previous bitmap stays.
+    public bool Show(Rect rect, WindowId anchor, OverlayPainter? painter)
+    {
+        if (_hwnd == 0 || rect.Width <= 0 || rect.Height <= 0)
+        {
+            Hide();
+            return false;
+        }
+
+        try
+        {
+            if (painter is not null || rect.Width != _width || rect.Height != _height)
+            {
+                if (painter is null)
+                    throw new InvalidOperationException("The overlay changed size without a new bitmap.");
+                if (!Paint(rect, painter))
+                {
+                    Hide();
+                    return false;
+                }
+            }
+
+            if (!PlaceBelow(_hwnd, anchor, rect, _log))
+            {
+                Hide();
+                return false;
+            }
+
+            IsVisible = true;
+            return true;
+        }
+        catch (ArgumentException ex)
+        {
+            _log.Warn(Area, $"{_name}: bitmap {rect.Width}x{rect.Height} rejected ({ex.Message}); hidden");
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"{_name}: show at {rect.X},{rect.Y} {rect.Width}x{rect.Height} failed; hidden", ex);
+        }
+
+        Hide();
+        return false;
+    }
+
+    public void Hide()
+    {
+        if (_hwnd == 0 || !IsVisible)
+            return;
+
+        try
+        {
+            IsVisible = false;
+            Native.SetWindowPos(_hwnd, 0, 0, 0, 0, 0,
+                Native.SWP_HIDEWINDOW | Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER |
+                Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"{_name}: hide failed", ex);
+        }
+    }
+
+    public bool MoveToDesktop(Guid desktopId) => MoveToCurrentDesktop(_hwnd, desktopId, _log);
+
+    // Shared with the tab bar: puts one of CDWM's own windows directly below anchor (never topmost) and shows it.
+    public static bool PlaceBelow(nint hwnd, WindowId anchor, Rect rect, ILog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        try
+        {
+            var flags = Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_NOOWNERZORDER;
+            var insertAfter = InsertAfter(anchor);
+            if (insertAfter is null)
+                flags |= Native.SWP_NOZORDER;
+
+            if (Native.SetWindowPos(hwnd, insertAfter ?? 0, rect.X, rect.Y, rect.Width, rect.Height, flags))
+                return true;
+
+            log.Warn(Area, $"placing overlay below 0x{anchor.Value:X} failed (error {Marshal.GetLastPInvokeError()})");
+        }
+        catch (Exception ex)
+        {
+            log.Error(Area, $"placing overlay below 0x{anchor.Value:X} failed", ex);
+        }
+
+        return false;
+    }
+
+    // Shared with the tab bar: the public desktop API accepts windows of the calling process only.
+    public static bool MoveToCurrentDesktop(nint hwnd, Guid desktopId, ILog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (hwnd == 0 || desktopId == Guid.Empty)
+            return false;
+
+        try
+        {
+            var desktops = t_desktops ??= CreateDesktopManager();
+            desktops.MoveWindowToDesktop(hwnd, ref desktopId);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            t_desktops = null;
+            log.Warn(Area, $"moving overlay to desktop {desktopId:D} failed ({ex.GetType().Name}: 0x{ex.HResult:X8})");
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (_hwnd != 0)
+                Native.DestroyWindow(_hwnd);
+            ReleaseBitmap();
+            if (_memoryDc != 0)
+                Native.DeleteDC(_memoryDc);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"{_name}: dispose failed", ex);
+        }
+        finally
+        {
+            _hwnd = 0;
+            _memoryDc = 0;
+            IsVisible = false;
+        }
+    }
+
+    private static nint? InsertAfter(WindowId anchor)
+    {
+        var hwnd = (nint)anchor.Value;
+        if (hwnd == 0 || !Native.IsWindow(hwnd))
+            return null;
+
+        // Sliding in behind a topmost window would make the overlay topmost too.
+        var exStyle = (long)Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
+        return (exStyle & Native.WS_EX_TOPMOST) != 0 ? Native.HWND_TOP : hwnd;
+    }
+
+    private static IPublicVirtualDesktopManager CreateDesktopManager()
+    {
+        var type = Type.GetTypeFromCLSID(new Guid(Native.CLSID_VirtualDesktopManager), throwOnError: true)!;
+        return (IPublicVirtualDesktopManager)Activator.CreateInstance(type)!;
+    }
+
+    private unsafe bool Paint(Rect rect, OverlayPainter painter)
+    {
+        if (!EnsureBitmap(rect.Width, rect.Height))
+            return false;
+
+        painter(new Span<uint>(_bits, rect.Width * rect.Height));
+
+        var screen = Native.GetDC(0);
+        try
+        {
+            var destination = new Native.POINT { X = rect.X, Y = rect.Y };
+            var size = new Native.SIZE { cx = rect.Width, cy = rect.Height };
+            var source = new Native.POINT();
+            var blend = new Native.BLENDFUNCTION
+            {
+                BlendOp = Native.AC_SRC_OVER,
+                SourceConstantAlpha = 255,
+                AlphaFormat = Native.AC_SRC_ALPHA,
+            };
+            if (Native.UpdateLayeredWindow(
+                    _hwnd, screen, &destination, &size, _memoryDc, &source, 0, &blend, Native.ULW_ALPHA))
+                return true;
+
+            _log.Warn(Area, $"{_name}: UpdateLayeredWindow {rect.Width}x{rect.Height} failed (error {Marshal.GetLastPInvokeError()})");
+            return false;
+        }
+        finally
+        {
+            if (screen != 0)
+                Native.ReleaseDC(0, screen);
+        }
+    }
+
+    private unsafe bool EnsureBitmap(int width, int height)
+    {
+        if (_bitmap != 0 && width == _width && height == _height)
+            return true;
+
+        if (_memoryDc == 0)
+        {
+            _memoryDc = Native.CreateCompatibleDC(0);
+            if (_memoryDc == 0)
+            {
+                _log.Warn(Area, $"{_name}: CreateCompatibleDC failed (error {Marshal.GetLastPInvokeError()})");
+                return false;
+            }
+        }
+
+        ReleaseBitmap();
+        var header = new Native.BITMAPINFOHEADER
+        {
+            biSize = (uint)sizeof(Native.BITMAPINFOHEADER),
+            biWidth = width,
+            biHeight = -height,
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = Native.BI_RGB,
+        };
+        var bitmap = Native.CreateDIBSection(0, header, Native.DIB_RGB_COLORS, out var bits, 0, 0);
+        if (bitmap == 0)
+        {
+            _log.Warn(Area, $"{_name}: CreateDIBSection {width}x{height} failed (error {Marshal.GetLastPInvokeError()})");
+            return false;
+        }
+
+        var previous = Native.SelectObject(_memoryDc, bitmap);
+        if (_initialBitmap == 0)
+            _initialBitmap = previous;
+        _bitmap = bitmap;
+        _bits = bits;
+        _width = width;
+        _height = height;
+        return true;
+    }
+
+    private unsafe void ReleaseBitmap()
+    {
+        if (_bitmap == 0)
+            return;
+
+        if (_initialBitmap != 0)
+            Native.SelectObject(_memoryDc, _initialBitmap);
+        Native.DeleteObject(_bitmap);
+        _bitmap = 0;
+        _bits = null;
+        _width = 0;
+        _height = 0;
+    }
+
+    private unsafe nint Create()
+    {
+        try
+        {
+            var instance = Native.GetModuleHandleNull(0);
+            if (!s_classRegistered)
+            {
+                fixed (char* className = WindowClassName)
+                {
+                    var windowClass = new Native.WNDCLASSEXW
+                    {
+                        cbSize = (uint)sizeof(Native.WNDCLASSEXW),
+                        lpfnWndProc = &WindowProc,
+                        hInstance = instance,
+                        lpszClassName = className,
+                    };
+                    if (Native.RegisterClassExW(in windowClass) == 0 &&
+                        Marshal.GetLastPInvokeError() != Native.ERROR_CLASS_ALREADY_EXISTS)
+                    {
+                        _log.Warn(Area, $"{_name}: window class registration failed (error {Marshal.GetLastPInvokeError()})");
+                        return 0;
+                    }
+                }
+
+                s_classRegistered = true;
+            }
+
+            var hwnd = Native.CreateWindowExW(
+                Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE,
+                WindowClassName, null, Native.WS_POPUP, 0, 0, 0, 0, 0, 0, instance, 0);
+            if (hwnd == 0)
+                _log.Warn(Area, $"{_name}: window creation failed (error {Marshal.GetLastPInvokeError()})");
+            return hwnd;
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"{_name}: window creation failed", ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static nint WindowProc(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        try
+        {
+            switch (msg)
+            {
+                case Native.WM_NCHITTEST:
+                    return Native.HTTRANSPARENT;
+                case Native.WM_MOUSEACTIVATE:
+                    return Native.MA_NOACTIVATE;
+                default:
+                    return Native.DefWindowProcW(hwnd, msg, wParam, lParam);
+            }
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+}
