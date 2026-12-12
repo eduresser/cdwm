@@ -1,0 +1,42 @@
+namespace Cdwm.Core.Manager;
+
+public sealed record ManagerOptions(
+    TimeSpan ReconcileInterval,
+    TimeSpan DriftDebounce,
+    TimeSpan EchoWindow,
+    TimeSpan StaleGrab,
+    TimeSpan SlowAppReplace,
+    TimeSpan DpiReplace,
+    TimeSpan DesktopSettle,
+    TimeSpan ResizeFollow)
+{
+    public static ManagerOptions Default { get; } = new(
+        ReconcileInterval: TimeSpan.FromMilliseconds(1500),
+        DriftDebounce: TimeSpan.FromMilliseconds(120),
+        EchoWindow: TimeSpan.FromSeconds(1),
+        StaleGrab: TimeSpan.FromSeconds(1),
+        SlowAppReplace: TimeSpan.FromMilliseconds(400),
+        DpiReplace: TimeSpan.FromMilliseconds(100),
+        DesktopSettle: TimeSpan.FromMilliseconds(600),
+        ResizeFollow: TimeSpan.FromMilliseconds(33));
+
+    public void Validate()
+    {
+        Positive(ReconcileInterval, nameof(ReconcileInterval));
+        Positive(DriftDebounce, nameof(DriftDebounce));
+        Positive(EchoWindow, nameof(EchoWindow));
+        Positive(StaleGrab, nameof(StaleGrab));
+        Positive(SlowAppReplace, nameof(SlowAppReplace));
+        Positive(DpiReplace, nameof(DpiReplace));
+        Positive(DesktopSettle, nameof(DesktopSettle));
+        Positive(ResizeFollow, nameof(ResizeFollow));
+    }
+
+    private static void Positive(TimeSpan value, string name)
+    {
+        if (value <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(name, value, $"Manager option {name} must be a positive duration.");
+        }
+    }
+}
