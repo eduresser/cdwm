@@ -7,10 +7,12 @@ third-party works below. Full licence texts are in `LICENSES/`.
 
 - Source: <https://github.com/MScholtes/VirtualDesktop>
 - Used in: `src/Cdwm.Platform.Windows/VirtualDesktops/` — the undocumented virtual desktop COM interface definitions
-  (interface and class ids, method order) are adapted from `VirtualDesktop.cs` (version 1.21, Windows 10). Each
-  adapted file carries a one-line source note at the top.
-- Changes: rewritten for .NET 10 built-in COM interop; application views passed as raw pointers; only the members
-  CosmicDWM uses are kept; wrapped in CosmicDWM's own backend, retry and polling code.
+  (interface and class ids, method order) are adapted from `VirtualDesktop.cs` (version 1.21, Windows 10) and
+  `VirtualDesktop11-24H2.cs` (version 1.21, Windows 11 24H2 and later). Each adapted file carries a one-line source
+  note at the top.
+- Changes: rewritten for .NET 10 built-in COM interop; application views and HSTRINGs passed as raw pointers; only
+  the members CosmicDWM uses (and the vtable slots before them) are kept; wrapped in CosmicDWM's own backend, retry and
+  polling code.
 
 ```text
 MIT License

@@ -4,6 +4,7 @@ using Cdwm.Core.Geometry;
 using Cdwm.Core.Workspaces;
 using Cdwm.Platform.Windows.Interop;
 using Cdwm.Platform.Windows.VirtualDesktops.Win10;
+using Cdwm.Platform.Windows.VirtualDesktops.Win11;
 
 namespace Cdwm.Platform.Windows.VirtualDesktops;
 
@@ -111,6 +112,7 @@ public sealed class VirtualDesktopService : IDisposable
     private static IVirtualDesktopBackend? CreateBackend(DesktopBackendKind kind) => kind switch
     {
         DesktopBackendKind.Windows10 => new Win10Backend(),
+        DesktopBackendKind.Windows11_24H2 => new Win11Backend(),
         _ => null,
     };
 
