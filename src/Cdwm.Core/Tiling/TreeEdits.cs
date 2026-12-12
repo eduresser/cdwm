@@ -4,10 +4,10 @@ namespace Cdwm.Core.Tiling;
 
 public static class TreeEdits
 {
-    // A selected group flips its parent, not itself, like cosmic-comp.
+    // A selected group flips itself, as in KOSMIC; a window flips its parent.
     public static bool ToggleOrientation(TilingTree tree, Node focused)
     {
-        if (tree.ParentOf(focused) is not { } parent)
+        if ((focused as Group ?? tree.ParentOf(focused)) is not { } parent)
             return false;
 
         parent.Axis = parent.Axis.Other();

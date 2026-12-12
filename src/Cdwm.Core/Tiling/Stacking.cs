@@ -4,17 +4,12 @@ namespace Cdwm.Core.Tiling;
 
 public static class Stacking
 {
-    // Returns the node to select afterwards.
-    public static Node Toggle(TilingTree tree, Node focused, Rect area) => focused switch
-    {
-        Leaf { IsStack: true } stack => Unstack(tree, stack, area),
-        Leaf leaf => StackOne(leaf),
-        Group group => Gather(tree, group),
-        _ => focused,
-    };
+    // Returns the leaf to focus afterwards.
+    public static Leaf Toggle(TilingTree tree, Leaf focused, Rect area) =>
+        focused.IsStack ? Unstack(tree, focused, area) : StackOne(focused);
 
-    public static Node? Dissolve(TilingTree tree, Node focused, Rect area) =>
-        focused is Leaf { IsStack: true } stack ? Unstack(tree, stack, area) : null;
+    public static Leaf? Dissolve(TilingTree tree, Leaf focused, Rect area) =>
+        focused.IsStack ? Unstack(tree, focused, area) : null;
 
     public static bool SetActive(Leaf leaf, int index)
     {
@@ -48,18 +43,8 @@ public static class Stacking
         return leaf;
     }
 
-    private static Leaf Gather(TilingTree tree, Group group)
-    {
-        var windows = group.Windows.ToList();
-        var shown = Remembered(group)?.ActiveWindow;
-        var active = shown is { } id ? Math.Max(windows.IndexOf(id), 0) : 0;
-        var leaf = new Leaf(new Stack(windows, active)) { LastRect = group.LastRect };
-        tree.Replace(group, leaf);
-        return leaf;
-    }
-
     // Each further tab splits the one placed before it, so the windows spiral inside the old slot.
-    private static Node Unstack(TilingTree tree, Leaf leaf, Rect area)
+    private static Leaf Unstack(TilingTree tree, Leaf leaf, Rect area)
     {
         var stack = leaf.Stack!;
         var windows = stack.Windows.ToList();
@@ -84,9 +69,9 @@ public static class Stacking
         while (tree.ParentOf(result) is { } outer && !ReferenceEquals(outer, outside))
             result = outer;
 
-        if (shown is { } active && tree.LeafOf(active) is { } target)
-            RememberPath(tree, result, target);
-        return result;
+        var target = shown is { } active && tree.LeafOf(active) is { } found ? found : leaf;
+        RememberPath(tree, result, target);
+        return target;
     }
 
     private static void RememberPath(TilingTree tree, Group top, Node target)
@@ -100,17 +85,5 @@ public static class Stacking
                 return;
             child = parent;
         }
-    }
-
-    private static Leaf? Remembered(Node node)
-    {
-        while (node is Group group && group.Children.Count > 0)
-        {
-            node = group.FocusPath.Count > 0 && group.Children.Contains(group.FocusPath[^1], ReferenceEqualityComparer.Instance)
-                ? group.FocusPath[^1]
-                : group.Children[0];
-        }
-
-        return node as Leaf;
     }
 }

@@ -42,18 +42,23 @@ public class StackingTests
     }
 
     [Fact]
-    public void Toggle_orientation_on_a_selected_group_flips_that_groups_parent()
+    public void Toggle_orientation_on_a_selected_group_flips_that_group_itself()
     {
         var inner = new Group(Axis.Column, [new Leaf(B), new Leaf(C)], [450, 450]);
         var root = new Group(Axis.Row, [new Leaf(A), inner], [800, 1000]);
         var tree = new TilingTree(default, root);
-        tree.Layout(new Rect(0, 0, 1800, 900), NoGaps);
+        var area = new Rect(0, 0, 1800, 900);
+        tree.Layout(area, NoGaps);
 
         tree.ToggleOrientation(inner);
 
-        Assert.Equal(Axis.Column, root.Axis);
-        Assert.Equal(Axis.Column, inner.Axis);
-        Assert.Equal([400, 500], root.Sizes);
+        Assert.Equal(Axis.Row, root.Axis);
+        Assert.Equal([800, 1000], root.Sizes);
+        Assert.Equal(Axis.Row, inner.Axis);
+        Assert.Equal([500, 500], inner.Sizes);
+        var rects = tree.Layout(area, NoGaps).ToDictionary(placed => placed.Leaf.Window!.Value, placed => placed.Rect);
+        Assert.Equal(new Rect(800, 0, 500, 900), rects[B]);
+        Assert.Equal(new Rect(1300, 0, 500, 900), rects[C]);
     }
 
     [Fact]
@@ -79,7 +84,7 @@ public class StackingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Unstacking_spirals_the_tabs_inside_the_old_slot_and_selects_the_new_group(bool dissolve)
+    public void Unstacking_spirals_the_tabs_inside_the_old_slot_and_keeps_focus_on_the_active_window(bool dissolve)
     {
         var stack = new Leaf(new Stack([A, B, C], active: 1));
         var d = new Leaf(D);
@@ -90,8 +95,8 @@ public class StackingTests
 
         var selected = dissolve ? tree.Dissolve(stack, area) : tree.ToggleStacking(stack, area);
 
-        var outer = Assert.IsType<Group>(selected);
-        Assert.Same(outer, root.Children[0]);
+        Assert.Same(tree.LeafOf(B), selected);
+        var outer = Assert.IsType<Group>(root.Children[0]);
         Assert.Equal([1600, 1600], root.Sizes);
         Assert.Equal(Axis.Row, outer.Axis);
         Assert.Same(stack, outer.Children[0]);
@@ -126,29 +131,27 @@ public class StackingTests
     }
 
     [Fact]
-    public void Stacking_a_selected_group_gathers_its_windows_in_pre_order_into_the_group_slot()
+    public void Stacking_with_a_group_selected_stacks_only_the_focused_window()
     {
-        var group = new Group(
-            Axis.Column,
-            [new Group(Axis.Row, [new Leaf(A), new Leaf(B)], [500, 500]), new Group(Axis.Row, [new Leaf(C), new Leaf(D)], [500, 500])],
-            [450, 450]);
-        var root = new Group(Axis.Row, [group, new Leaf(E)], [1000, 600]);
+        var b = new Leaf(B);
+        var group = new Group(Axis.Column, [new Leaf(A), b], [450, 450]);
+        var root = new Group(Axis.Row, [group, new Leaf(C)], [1000, 600]);
         var tree = new TilingTree(default, root);
         var area = new Rect(0, 0, 1600, 900);
         tree.Layout(area, NoGaps);
 
-        var selected = tree.ToggleStacking(group, area);
+        var selected = tree.ToggleStacking(b, area);
 
-        var leaf = Assert.IsType<Leaf>(selected);
-        Assert.Same(leaf, root.Children[0]);
-        Assert.Equal([A, B, C, D], leaf.Stack!.Windows);
-        Assert.Equal([1000, 600], root.Sizes);
-        Assert.Equal(new Rect(0, 0, 1000, 900), tree.Layout(area, NoGaps)[0].Rect);
-        Assert.Equal([A, B, C, D, E], tree.Windows);
+        Assert.Same(b, selected);
+        Assert.Same(group, root.Children[0]);
+        Assert.Same(b, group.Children[1]);
+        Assert.Equal([B], b.Stack!.Windows);
+        Assert.False(tree.LeafOf(A)!.IsStack);
+        Assert.Equal([A, B, C], tree.Windows);
     }
 
     [Fact]
-    public void Dissolve_on_a_plain_window_or_a_group_changes_nothing()
+    public void Dissolve_on_a_plain_window_changes_nothing()
     {
         var a = new Leaf(A);
         var root = new Group(Axis.Row, [a, new Leaf(B)], [1000, 1000]);
@@ -156,7 +159,6 @@ public class StackingTests
         var area = new Rect(0, 0, 2000, 1000);
 
         Assert.Null(tree.Dissolve(a, area));
-        Assert.Null(tree.Dissolve(root, area));
 
         Assert.Same(root, tree.Root);
         Assert.Same(a, root.Children[0]);

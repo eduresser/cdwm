@@ -113,9 +113,9 @@ public sealed class TilingTree
 
     public void ToggleOrientation(Node focused) => TreeEdits.ToggleOrientation(this, focused);
 
-    public Node ToggleStacking(Node focused, Rect area) => Stacking.Toggle(this, focused, area);
+    public Leaf ToggleStacking(Leaf focused, Rect area) => Stacking.Toggle(this, focused, area);
 
-    public Node? Dissolve(Node focused, Rect area) => Stacking.Dissolve(this, focused, area);
+    public Leaf? Dissolve(Leaf focused, Rect area) => Stacking.Dissolve(this, focused, area);
 
     public void SetStackActive(Leaf stack, int index) => Stacking.SetActive(stack, index);
 
