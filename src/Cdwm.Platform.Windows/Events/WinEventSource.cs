@@ -251,7 +251,7 @@ public sealed class WinEventSource : IDisposable
     private static bool IsDisplayChange(uint msg, nint wParam) =>
         msg == Native.WM_DISPLAYCHANGE
         || msg == Native.WM_DPICHANGED
-        || (msg == Native.WM_SETTINGCHANGE && wParam == Native.WorkAreaSettingAction);
+        || (msg == Native.WM_SETTINGCHANGE && wParam == Native.SPI_SETWORKAREA);
 
     private void Post(RawEventKind kind, nint hwnd) =>
         _channel.Writer.TryWrite(new RawEvent(kind, new WindowId(hwnd), Environment.TickCount64));

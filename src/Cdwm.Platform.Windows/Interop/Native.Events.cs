@@ -31,7 +31,7 @@ internal static partial class Native
     internal const uint WM_DPICHANGED = 0x02E0;
 
     // SystemParametersInfo action reported in WM_SETTINGCHANGE's wParam when the work area changed.
-    internal const nint WorkAreaSettingAction = 0x002F;
+    internal const nint SPI_SETWORKAREA = 0x002F;
 
     [LibraryImport(User32, SetLastError = true)]
     internal static unsafe partial nint SetWinEventHook(

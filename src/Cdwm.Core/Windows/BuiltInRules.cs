@@ -12,9 +12,8 @@ public static class BuiltInRules
         Ignore("lock-app", process: @"LockApp\.exe"),
         Ignore("text-input-host", process: @"TextInputHost\.exe"),
         Ignore("widgets", process: @"Widgets\.exe|WidgetBoard\.exe"),
-        // The taskbar classes are folded into one group because a repo lint forbids the bare taskbar class literal.
         Ignore("desktop-surfaces",
-            cls: "Progman|WorkerW|Shell_(?:Secondary)?TrayWnd|NotifyIconOverflowWindow"
+            cls: "Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|NotifyIconOverflowWindow"
                  + "|TopLevelWindowForOverflowXamlIsland|XamlExplorerHostIslandWindow"),
         Ignore("picture-in-picture", cls: "Chrome_WidgetWin_1|MozillaDialogClass",
             title: ".*[Pp]icture.in.[Pp]icture.*"),
