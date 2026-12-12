@@ -80,8 +80,20 @@ public sealed class WorkspacePolicy
         return GoToIndex(number - 1, l, occupied, c);
     }
 
-    public WorkspacePlan GoToLast(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c) =>
-        GoToIndex(l.Desktops.Count - 1, l, occupied, c);
+    public WorkspacePlan GoToLast(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
+    {
+        if (!Usable(l, occupied, c))
+            return WorkspacePlan.None;
+
+        var last = l.Desktops.Count - 1;
+        if (!occupied.Contains(l.Desktops[last].Id))
+            return GoToIndex(last, l, occupied, c);
+
+        var ops = RemovalOps(l, occupied, keep: null);
+        ops.Add(new CreateDesktop(CreateIndex(+1, l, ops)));
+        ops.Add(new SwitchDesktop(new DesktopRef.Created()));
+        return Issue(ops);
+    }
 
     public WorkspacePlan MoveWindowNext(
         WindowId w, bool aloneOnCurrent, DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c) =>
@@ -99,8 +111,20 @@ public sealed class WorkspacePolicy
         return MoveToIndex(number - 1, w, l, occupied, c);
     }
 
-    public WorkspacePlan MoveWindowToLast(WindowId w, DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c) =>
-        MoveToIndex(l.Desktops.Count - 1, w, l, occupied, c);
+    public WorkspacePlan MoveWindowToLast(
+        WindowId w, bool aloneOnCurrent, DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
+    {
+        if (!Usable(l, occupied, c))
+            return WorkspacePlan.None;
+
+        var last = l.Desktops.Count - 1;
+        if (l.CurrentIndex == last && aloneOnCurrent)
+            return WorkspacePlan.None;
+
+        return occupied.Contains(l.Desktops[last].Id)
+            ? CreateAndMove(+1, w, l, occupied)
+            : MoveToIndex(last, w, l, occupied, c);
+    }
 
     private WorkspacePlan Walk(int step, DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
     {
@@ -141,6 +165,11 @@ public sealed class WorkspacePolicy
         if (aloneOnCurrent || !CanCreateAt(step, c))
             return WorkspacePlan.None;
 
+        return CreateAndMove(step, w, l, occupied);
+    }
+
+    private WorkspacePlan CreateAndMove(int step, WindowId w, DesktopLayout l, IReadOnlySet<Guid> occupied)
+    {
         var created = new DesktopRef.Created();
         var ops = RemovalOps(l, occupied, keep: null);
         ops.Add(new CreateDesktop(CreateIndex(step, l, ops)));

@@ -183,17 +183,57 @@ public class WorkspacePolicyTests
     }
 
     [Fact]
-    public void Workspace_numbers_ignore_the_current_and_missing_ones_and_zero_goes_to_the_last()
+    public void Workspace_numbers_ignore_the_current_and_missing_ones_and_zero_goes_to_an_empty_last()
     {
         var layout = Layout(1, D1, D2, D3, D4);
         var (policy, _) = SettledOn(layout);
-        var occupied = Occupied(D1, D2, D3, D4);
+        var occupied = Occupied(D1, D2, D3);
 
         Assert.True(policy.GoTo(2, layout, occupied, Win11).IsEmpty);
         Assert.True(policy.GoTo(7, layout, occupied, Win11).IsEmpty);
         Assert.Equal(
             new DesktopOp[] { new SwitchDesktop(new DesktopRef.Existing(D4)) },
             policy.GoToLast(layout, occupied, Win11).Ops);
+    }
+
+    [Fact]
+    public void Zero_creates_an_empty_workspace_after_an_occupied_last_and_switches_to_it()
+    {
+        var layout = Layout(1, D1, D2, D3, D4);
+        var (policy, _) = SettledOn(layout);
+        var occupied = Occupied(D1, D2, D4);
+
+        var plan = policy.GoToLast(layout, occupied, Win10);
+
+        Assert.Equal(
+            new DesktopOp[]
+            {
+                new RemoveDesktop(D3, D2),
+                new CreateDesktop(3),
+                new SwitchDesktop(new DesktopRef.Created()),
+            },
+            plan.Ops);
+    }
+
+    [Fact]
+    public void Moving_to_the_last_workspace_creates_one_after_an_occupied_last_unless_the_window_is_alone_there()
+    {
+        var onLast = Layout(1, D1, D2);
+        var (policy, _) = SettledOn(onLast);
+        var occupied = Occupied(D1, D2);
+
+        Assert.True(policy.MoveWindowToLast(Editor, aloneOnCurrent: true, onLast, occupied, Win11).IsEmpty);
+
+        var created = new DesktopRef.Created();
+        Assert.Equal(
+            new DesktopOp[]
+            {
+                new CreateDesktop(2),
+                new MoveWindowToDesktop(Terminal, created),
+                new SwitchDesktop(created),
+                new FocusWindow(Terminal),
+            },
+            policy.MoveWindowToLast(Terminal, aloneOnCurrent: false, onLast, occupied, Win11).Ops);
     }
 
     [Fact]
@@ -240,7 +280,7 @@ public class WorkspacePolicyTests
             policy.MoveWindowNext(Editor, false, layout, occupied, down),
             policy.MoveWindowPrevious(Editor, false, layout, occupied, down),
             policy.MoveWindowTo(3, Editor, layout, occupied, down),
-            policy.MoveWindowToLast(Editor, layout, occupied, down),
+            policy.MoveWindowToLast(Editor, false, layout, occupied, down),
             policy.Cleanup(layout, occupied, down),
         };
 
