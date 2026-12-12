@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  INNO_SETUP_VERSION: 6.7.2
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Read version from tag
+        id: version
+        run: |
+          $version = "${{ github.ref_name }}".Substring(1)
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Tag '${{ github.ref_name }}' must look like v<major>.<minor>.<patch>"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Restore
+        run: dotnet restore Cdwm.slnx
+
+      - name: Build
+        run: dotnet build Cdwm.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test --project tests/Cdwm.Core.Tests/Cdwm.Core.Tests.csproj -c Release
+
+      # No trimming: WPF does not support it.
+      - name: Publish
+        run: >
+          dotnet publish src/Cdwm.App/Cdwm.App.csproj
+          -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:Version=${{ steps.version.outputs.value }}
+          -o "${{ github.workspace }}\publish"
+
+      # Inno Setup is not guaranteed on the runner image.
+      - name: Install Inno Setup
+        run: choco install innosetup --version=${{ env.INNO_SETUP_VERSION }} -y --no-progress --allow-downgrade
+
+      - name: Build installer
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
+          & $iscc "/DAppVersion=${{ steps.version.outputs.value }}" "/DPublishDir=${{ github.workspace }}\publish" "/O${{ github.workspace }}\dist" installer\cdwm.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Hash installer
+        working-directory: dist
+        run: |
+          $name = "CosmicDWM-Setup-${{ steps.version.outputs.value }}.exe"
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash *$name" | Out-File -FilePath "$name.sha256" -Encoding ascii -NoNewline
+
+      - name: Upload to GitHub release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = "CosmicDWM-Setup-${{ steps.version.outputs.value }}.exe", "CosmicDWM-Setup-${{ steps.version.outputs.value }}.exe.sha256"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "CosmicDWM ${{ steps.version.outputs.value }}" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
