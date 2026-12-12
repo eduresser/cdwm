@@ -1,0 +1,66 @@
+using Cdwm.Core.Geometry;
+
+namespace Cdwm.Core.Overlays;
+
+public static class OutlineRules
+{
+    private const int Windows11SystemRadius = 8;
+
+    public static OutlinePlan Plan(in OutlineInput input)
+    {
+        if (!input.Settings.ActiveHint || input.DragActive || input.DesktopSwitchActive || input.Selection is not { } selection)
+            return OutlinePlan.Hidden;
+
+        var scale = input.Scale > 0 ? input.Scale : 1.0;
+        var stroke = Math.Max(1, Scaled(input.Settings.Thickness, scale));
+        var color = input.Settings.Color ?? input.AccentColor;
+
+        var target = RingFor(selection, input, scale, stroke, color);
+        if (input.SwapOrigin is not { } origin)
+            return new OutlinePlan(target, null);
+
+        var marked = RingFor(origin, input, scale, stroke, color);
+        if (marked is null)
+            return new OutlinePlan(target, null);
+        return marked == target ? new OutlinePlan(marked, null) : new OutlinePlan(marked, target);
+    }
+
+    private static Ring? RingFor(OutlineTarget t, in OutlineInput input, double scale, int stroke, uint color)
+    {
+        if (t.IsMinimized || t.IsMaximized || t.IsFullscreen || !t.OnCurrentDesktop)
+            return null;
+        if (TargetRect(t) is not { IsEmpty: false } rect)
+            return null;
+
+        var radius = InnerRadius(t, input, scale);
+        var outerRadius = radius == 0 ? 0 : radius + stroke;
+        var squareTop = t.Kind == SelectionKind.Stack && t.HasTabBar;
+        return new Ring(rect.Inset(-stroke), stroke, outerRadius, squareTop, color, t.Anchor);
+    }
+
+    // A window spilling over its slot is marked where it is actually drawn.
+    private static Rect? TargetRect(OutlineTarget t)
+    {
+        if (t.Kind == SelectionKind.Group)
+            return t.Slot;
+        return (t.Slot, t.VisibleFrame) switch
+        {
+            ({ } slot, { } frame) when slot.Intersects(frame) => OutlineTarget.Union(slot, frame),
+            ({ } slot, _) => slot,
+            (null, { } frame) => frame,
+            _ => null,
+        };
+    }
+
+    private static int InnerRadius(OutlineTarget t, in OutlineInput input, double scale)
+    {
+        if (input.Os == OsFamily.Windows10)
+            return 0;
+        if (t.Kind != SelectionKind.Group && t.HasStandardCaption)
+            return Scaled(Windows11SystemRadius, scale);
+        return Scaled(Math.Max(0, input.Settings.Radius), scale);
+    }
+
+    private static int Scaled(int value, double scale) =>
+        (int)Math.Round(value * scale, MidpointRounding.AwayFromZero);
+}
