@@ -1,0 +1,111 @@
+using System.Runtime.InteropServices;
+
+namespace Cdwm.Platform.Windows.Interop;
+
+internal static partial class Native
+{
+    internal const string Shcore = "shcore.dll";
+
+    internal const int ERROR_ACCESS_DENIED = 5;
+    internal const int ERROR_INVALID_WINDOW_HANDLE = 1400;
+
+    internal const nint HWND_TOP = 0;
+
+    internal const uint SWP_NOSIZE = 0x0001;
+    internal const uint SWP_NOMOVE = 0x0002;
+    internal const uint SWP_NOZORDER = 0x0004;
+    internal const uint SWP_NOACTIVATE = 0x0010;
+    internal const uint SWP_SHOWWINDOW = 0x0040;
+    internal const uint SWP_NOCOPYBITS = 0x0100;
+    internal const uint SWP_NOOWNERZORDER = 0x0200;
+    internal const uint SWP_ASYNCWINDOWPOS = 0x4000;
+
+    internal const int SW_RESTORE = 9;
+    internal const int SW_SHOWNOACTIVATE = 4;
+    internal const int SW_MAXIMIZE = 3;
+
+    internal const uint WPF_ASYNCWINDOWPLACEMENT = 0x0004;
+    internal const uint WM_CLOSE = 0x0010;
+    internal const uint INPUT_MOUSE = 0;
+
+    internal const uint MONITORINFOF_PRIMARY = 0x00000001;
+    internal const int MDT_EFFECTIVE_DPI = 0;
+    internal const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
+    internal const uint DISPLAY_DEVICE_ACTIVE = 0x00000001;
+    internal const int CCHDEVICENAME = 32;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPLACEMENT
+    {
+        public uint length;
+        public uint flags;
+        public uint showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct MONITORINFOEXW
+    {
+        public uint cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+        public fixed char szDevice[CCHDEVICENAME];
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe struct DISPLAY_DEVICEW
+    {
+        public uint cb;
+        public fixed char DeviceName[32];
+        public fixed char DeviceString[128];
+        public uint StateFlags;
+        public fixed char DeviceID[128];
+        public fixed char DeviceKey[128];
+    }
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetWindowRect(nint hwnd, out RECT rect);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT placement);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetWindowPlacement(nint hwnd, in WINDOWPLACEMENT placement);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ShowWindowAsync(nint hwnd, int command);
+
+    [LibraryImport(User32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetForegroundWindow(nint hwnd);
+
+    [LibraryImport(User32)]
+    internal static partial nint MonitorFromRect(in RECT rect, uint flags);
+
+    [LibraryImport(User32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static unsafe partial bool EnumDisplayMonitors(
+        nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint lParam);
+
+    [LibraryImport(User32, EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static unsafe partial bool GetMonitorInfoExW(nint monitor, MONITORINFOEXW* info);
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static unsafe partial bool EnumDisplayDevicesW(char* device, uint deviceIndex, DISPLAY_DEVICEW* info, uint flags);
+
+    [LibraryImport(Shcore)]
+    internal static partial int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
+}
