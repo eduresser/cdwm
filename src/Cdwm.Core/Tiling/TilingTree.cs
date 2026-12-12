@@ -93,11 +93,7 @@ public sealed class TilingTree
 
         if (leaf.Stack is { Windows.Count: > 1 } stack)
         {
-            var member = stack.Windows.IndexOf(window);
-            stack.Windows.RemoveAt(member);
-            if (member < stack.Active)
-                stack.Active--;
-            stack.Active = Math.Clamp(stack.Active, 0, stack.Windows.Count - 1);
+            Stacking.RemoveMember(stack, window);
             return RestoreMemory.Fresh(Key);
         }
 
@@ -114,6 +110,14 @@ public sealed class TilingTree
 
         Insert(window, focused, area);
     }
+
+    public void ToggleOrientation(Node focused) => TreeEdits.ToggleOrientation(this, focused);
+
+    public Node ToggleStacking(Node focused, Rect area) => Stacking.Toggle(this, focused, area);
+
+    public Node? Dissolve(Node focused, Rect area) => Stacking.Dissolve(this, focused, area);
+
+    public void SetStackActive(Leaf stack, int index) => Stacking.SetActive(stack, index);
 
     public TreeAuditResult Audit(ISet<WindowId> alive) => TreeAudit.Run(this, alive);
 
@@ -233,7 +237,7 @@ public sealed class TilingTree
         return group;
     }
 
-    private void Replace(Node old, Node replacement)
+    internal void Replace(Node old, Node replacement)
     {
         var parent = ParentOf(old);
         if (parent is null)
