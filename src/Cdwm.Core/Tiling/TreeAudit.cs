@@ -36,6 +36,10 @@ public static class TreeAudit
 
     private static Leaf? CleanLeaf(Leaf leaf, ISet<WindowId> alive, HashSet<WindowId> seen, ref bool changed)
     {
+        // An empty leaf is a drag placeholder; the drag session owns it and removes it when the drag ends.
+        if (leaf.Window is null)
+            return leaf;
+
         if (leaf.Window is { } window && alive.Contains(window) && seen.Add(window))
             return leaf;
 

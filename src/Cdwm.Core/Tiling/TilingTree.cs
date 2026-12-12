@@ -134,7 +134,7 @@ public sealed class TilingTree
         return new TilingTree(Key, root);
     }
 
-    private RestoreMemory RemoveNode(Node node)
+    internal RestoreMemory RemoveNode(Node node)
     {
         var parent = ParentOf(node);
         if (parent is null)
