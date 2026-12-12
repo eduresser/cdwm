@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -6,7 +6,20 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>cdwm</AssemblyName>
     <RootNamespace>Cdwm.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\assets\icons\cdwm.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\icons\com.system76.CosmicAppletTiling.On.svg" Link="Icons\TilingOn.svg" LogicalName="Cdwm.Icons.TilingOn.svg" />
+    <EmbeddedResource Include="..\..\assets\icons\com.system76.CosmicAppletTiling.Off.svg" Link="Icons\TilingOff.svg" LogicalName="Cdwm.Icons.TilingOff.svg" />
+    <EmbeddedResource Include="..\..\assets\icons\window-stack-symbolic.svg" Link="Icons\WindowStack.svg" LogicalName="Cdwm.Icons.WindowStack.svg" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Cdwm.Core\Cdwm.Core.csproj" />
