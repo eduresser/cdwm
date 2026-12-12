@@ -128,6 +128,30 @@ public sealed class LayeredOverlayWindow : IDisposable
         return false;
     }
 
+    // Shared with the tab bar: hides one of CDWM's own windows without touching activation or z-order.
+    public static bool HideWindow(nint hwnd, ILog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (hwnd == 0)
+            return false;
+
+        try
+        {
+            if (Native.SetWindowPos(hwnd, 0, 0, 0, 0, 0,
+                    Native.SWP_HIDEWINDOW | Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER |
+                    Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER))
+                return true;
+
+            log.Warn(Area, $"hiding overlay 0x{hwnd:X} failed (error {Marshal.GetLastPInvokeError()})");
+        }
+        catch (Exception ex)
+        {
+            log.Error(Area, $"hiding overlay 0x{hwnd:X} failed", ex);
+        }
+
+        return false;
+    }
+
     // Shared with the tab bar: the public desktop API accepts windows of the calling process only.
     public static bool MoveToCurrentDesktop(nint hwnd, Guid desktopId, ILog log)
     {

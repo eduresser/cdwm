@@ -26,6 +26,13 @@ internal static partial class Native
 
     internal const uint WPF_ASYNCWINDOWPLACEMENT = 0x0004;
     internal const uint WM_CLOSE = 0x0010;
+    internal const uint WM_GETICON = 0x007F;
+    internal const nint ICON_SMALL = 0;
+    internal const nint ICON_BIG = 1;
+    internal const nint ICON_SMALL2 = 2;
+    internal const int GCLP_HICON = -14;
+    internal const int GCLP_HICONSM = -34;
+    internal const uint SMTO_ABORTIFHUNG = 0x0002;
     internal const uint INPUT_MOUSE = 0;
 
     internal const uint MONITORINFOF_PRIMARY = 0x00000001;
@@ -105,6 +112,13 @@ internal static partial class Native
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static unsafe partial bool EnumDisplayDevicesW(char* device, uint deviceIndex, DISPLAY_DEVICEW* info, uint flags);
+
+    [LibraryImport(User32, SetLastError = true)]
+    internal static partial nint SendMessageTimeoutW(
+        nint hwnd, uint msg, nint wParam, nint lParam, uint flags, uint timeoutMs, out nint result);
+
+    [LibraryImport(User32, SetLastError = true)]
+    internal static partial nint GetClassLongPtrW(nint hwnd, int index);
 
     [LibraryImport(Shcore)]
     internal static partial int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
