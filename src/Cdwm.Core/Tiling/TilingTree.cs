@@ -115,6 +115,8 @@ public sealed class TilingTree
         Insert(window, focused, area);
     }
 
+    public TreeAuditResult Audit(ISet<WindowId> alive) => TreeAudit.Run(this, alive);
+
     public TilingTree Clone()
     {
         var copies = new Dictionary<Node, Node>(ReferenceEqualityComparer.Instance);
