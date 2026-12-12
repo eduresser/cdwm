@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cdwm.App/Cdwm.App.csproj" />
+    <Project Path="src/Cdwm.Core/Cdwm.Core.csproj" />
+    <Project Path="src/Cdwm.Platform.Windows/Cdwm.Platform.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cdwm.Core.Tests/Cdwm.Core.Tests.csproj" />
+  </Folder>
+</Solution>

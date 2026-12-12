@@ -1,0 +1,11 @@
+bin/
+obj/
+publish/
+TestResults/
+*.user
+.vs/
+.vscode/
+.idea/
+
+.spec/
+spec.config.json
