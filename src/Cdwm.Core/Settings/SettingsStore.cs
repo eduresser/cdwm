@@ -145,6 +145,8 @@ public sealed class SettingsStore
             ReadBool(root["tabBar"], d.TabBar),
             ReadInt(root["tabBarHeight"], d.TabBarHeight),
             ReadBool(root["dropPreview"], d.DropPreview),
+            ReadBool(root["animations"], d.Animations),
+            ReadInt(root["animationDuration"], d.AnimationDuration),
             ReadLaunch(root["launch"]),
             ReadSpaces(root["spaces"]));
     }
@@ -218,6 +220,8 @@ public sealed class SettingsStore
         root["tabBar"] = settings.TabBar;
         root["tabBarHeight"] = settings.TabBarHeight;
         root["dropPreview"] = settings.DropPreview;
+        root["animations"] = settings.Animations;
+        root["animationDuration"] = settings.AnimationDuration;
         root["launch"] = WriteLaunch(root["launch"] as JsonObject, settings.Launch);
         root["spaces"] = WriteSpaces(settings, existingDesktops);
     }

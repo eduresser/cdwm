@@ -22,6 +22,8 @@ public sealed record Settings(
     bool TabBar,
     int TabBarHeight,
     bool DropPreview,
+    bool Animations,
+    int AnimationDuration,
     LaunchOverrides Launch,
     IReadOnlyDictionary<string, bool> SpaceTiling)
 {
@@ -36,6 +38,8 @@ public sealed record Settings(
         TabBar: true,
         TabBarHeight: 28,
         DropPreview: true,
+        Animations: true,
+        AnimationDuration: 350,
         LaunchOverrides.None,
         new Dictionary<string, bool>(StringComparer.Ordinal));
 
@@ -43,6 +47,8 @@ public sealed record Settings(
 
     public bool TilingFor(SpaceKey space) =>
         SpaceTiling.TryGetValue(space.ToSettingsKey(), out var tiling) ? tiling : DefaultTiling;
+
+    public bool AnimationsOn => Animations && AnimationDuration > 0;
 
     public OutlineSettings Outline => new(ActiveHint, HintThickness, HintRadius, HintColor);
 }

@@ -12,6 +12,8 @@ public static class SettingsRules
     public const int MaxGap = 500;
     public const int MinTabBarHeight = 20;
     public const int MaxTabBarHeight = 64;
+    public const int MinAnimationDuration = 0;
+    public const int MaxAnimationDuration = 1000;
 
     public static Settings Normalize(Settings settings)
     {
@@ -29,6 +31,7 @@ public static class SettingsRules
             GapInner = CoupledGap(settings.ActiveHint, thickness, Math.Clamp(settings.GapInner, MinGap, MaxGap)),
             GapOuter = Math.Clamp(settings.GapOuter, MinGap, MaxGap),
             TabBarHeight = Math.Clamp(settings.TabBarHeight, MinTabBarHeight, MaxTabBarHeight),
+            AnimationDuration = Math.Clamp(settings.AnimationDuration, MinAnimationDuration, MaxAnimationDuration),
             Launch = settings.Launch ?? Settings.Defaults.Launch,
             SpaceTiling = settings.SpaceTiling ?? Settings.Defaults.SpaceTiling,
         };

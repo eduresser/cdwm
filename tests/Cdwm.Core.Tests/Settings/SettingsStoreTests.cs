@@ -225,4 +225,59 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Contains("\n  \"hintColor\": null,", text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains("DEL40F7#5&1a2b3c4d&0&UID4353", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Missing_animation_keys_load_as_on_with_350_ms()
+    {
+        WriteFile("""{ "gapInner": 8 }""");
+
+        var settings = NewStore().Load();
+
+        Assert.True(settings.Animations);
+        Assert.Equal(350, settings.AnimationDuration);
+        Assert.True(settings.AnimationsOn);
+    }
+
+    [Fact]
+    public void Animations_false_turns_animations_off()
+    {
+        WriteFile("""{ "animations": false, "animationDuration": 200 }""");
+
+        var settings = NewStore().Load();
+
+        Assert.False(settings.Animations);
+        Assert.Equal(200, settings.AnimationDuration);
+        Assert.False(settings.AnimationsOn);
+    }
+
+    [Theory]
+    [InlineData(5000, 1000, true)]
+    [InlineData(-3, 0, false)]
+    [InlineData(0, 0, false)]
+    public void Animation_duration_is_clamped_and_zero_means_off(int written, int expected, bool on)
+    {
+        WriteFile($$"""{ "animationDuration": {{written}} }""");
+
+        var settings = NewStore().Load();
+
+        Assert.Equal(expected, settings.AnimationDuration);
+        Assert.Equal(on, settings.AnimationsOn);
+    }
+
+    [Fact]
+    public void Animation_keys_are_written_back_on_save()
+    {
+        var store = NewStore();
+        var settings = store.Load() with { Animations = false, AnimationDuration = 120 };
+
+        store.Save(settings, []);
+
+        var saved = ReadFile();
+        Assert.False((bool)saved["animations"]!);
+        Assert.Equal(120, (int)saved["animationDuration"]!);
+
+        var reloaded = NewStore().Load();
+        Assert.False(reloaded.Animations);
+        Assert.Equal(120, reloaded.AnimationDuration);
+    }
 }
