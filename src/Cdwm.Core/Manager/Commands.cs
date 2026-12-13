@@ -9,7 +9,7 @@ namespace Cdwm.Core.Manager;
 
 public abstract record Command;
 
-public sealed record PlaceWindow(WindowId Window, Rect VisibleFrame, bool RestoreFirst) : Command
+public sealed record PlaceWindow(WindowId Window, Rect VisibleFrame, bool RestoreFirst, bool Animate = false) : Command
 {
     public static PlaceWindow From(Place place, bool restoreFirst) => new(place.Window, place.Rect, restoreFirst);
 }

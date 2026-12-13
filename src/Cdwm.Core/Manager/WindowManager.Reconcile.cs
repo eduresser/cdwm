@@ -71,6 +71,9 @@ public sealed partial class WindowManager
             return;
 
         var now = _time.GetUtcNow();
+        if (_drag?.Window != id && _echoes.InFlight(id, now))
+            return;
+
         tracked.Frame = frame;
         _gate.NoteObserved(id, frame);
         var space = SpaceOf(tracked);
@@ -500,6 +503,13 @@ public sealed partial class WindowManager
                 {
                     if (!alive.TryGetValue(window, out var snapshot) || Registry.Get(window) is not { } tracked)
                         continue;
+
+                    if (_echoes.InFlight(window, now))
+                    {
+                        if (leaf.ActiveWindow == window)
+                            shown.Add(tracked.Frame);
+                        continue;
+                    }
 
                     var frame = snapshot.VisibleFrame;
                     tracked.Frame = frame;

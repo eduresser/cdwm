@@ -16,6 +16,8 @@ public sealed partial class WindowManager
 {
     private const string Area = "manager";
 
+    private static readonly TimeSpan FlightGrace = TimeSpan.FromMilliseconds(200);
+
     private readonly ManagerOptions _options;
     private readonly WindowClassifier _classifier;
     private readonly FocusFilter _focusFilter;
@@ -244,10 +246,29 @@ public sealed partial class WindowManager
             return;
 
         var restoreFirst = _out.IsRestoreFirst(window);
-        result.Add(new PlaceWindow(window, rect, restoreFirst));
+        var animate = !restoreFirst && ShouldAnimate(tracked);
+        result.Add(new PlaceWindow(window, rect, restoreFirst, animate));
         NotePlaced(tracked, rect, now);
         tracked.Frame = rect;
         _echoes.Expect(window, rect, now);
+        if (animate)
+            _echoes.Fly(window, now + TimeSpan.FromMilliseconds(_settings.AnimationDuration) + FlightGrace);
+        else
+            _echoes.Land(window);
+    }
+
+    private bool ShouldAnimate(TrackedWindow tracked)
+    {
+        if (!_settings.AnimationsOn || _drag is not null || !_firstPlaced.Contains(tracked.Id)
+            || DesktopOf(tracked) != CurrentDesktop)
+        {
+            return false;
+        }
+
+        if (tracked.Space is not { } key)
+            return true;
+        var space = SpaceFor(key);
+        return !space.IsMinimized(tracked.Id) && !space.IsMaximized(tracked.Id);
     }
 
     private static void AddIfChanged<T>(List<Command> result, T command, ref T? last) where T : Command

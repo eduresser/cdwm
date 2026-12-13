@@ -166,6 +166,7 @@ public class ManagerLifecycleTests
         world.Focus(B);
         world.Handle(Act(ActionKind.ToggleFloating));
         var remembered = new Rect(300, 200, 700, 500);
+        world.Time.Advance(TimeSpan.FromSeconds(1));
         world.Handle(new LocationChanged(B.Id, remembered));
         world.Handle(Act(ActionKind.ToggleFloating));
         Assert.Equal(WindowState.Tiled, world.Manager.View.StateOf(B.Id));

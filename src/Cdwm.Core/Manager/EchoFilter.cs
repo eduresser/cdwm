@@ -8,6 +8,7 @@ internal sealed class EchoFilter
 {
     private readonly TimeSpan _window;
     private readonly Dictionary<WindowId, List<(Rect Rect, DateTimeOffset Until)>> _expected = [];
+    private readonly Dictionary<WindowId, DateTimeOffset> _flying = [];
 
     public EchoFilter(TimeSpan window) => _window = window;
 
@@ -37,5 +38,25 @@ internal sealed class EchoFilter
         return index >= 0;
     }
 
-    public void Remove(WindowId window) => _expected.Remove(window);
+    // Every position an animated placement passes through reads as an echo until it has landed.
+    public void Fly(WindowId window, DateTimeOffset until) => _flying[window] = until;
+
+    public void Land(WindowId window) => _flying.Remove(window);
+
+    public bool InFlight(WindowId window, DateTimeOffset now)
+    {
+        if (!_flying.TryGetValue(window, out var until))
+            return false;
+        if (now <= until)
+            return true;
+
+        _flying.Remove(window);
+        return false;
+    }
+
+    public void Remove(WindowId window)
+    {
+        _expected.Remove(window);
+        _flying.Remove(window);
+    }
 }

@@ -126,7 +126,7 @@ public class ManagerRobustnessTests
         var commands = world.Handle(new WindowDestroyed(C.Id));
 
         var place = Assert.Single(Places(commands).Values);
-        Assert.Equal(new PlaceWindow(B.Id, RightHalf, false), place);
+        Assert.Equal((B.Id, RightHalf, false), (place.Window, place.VisibleFrame, place.RestoreFirst));
     }
 
     [Fact]
