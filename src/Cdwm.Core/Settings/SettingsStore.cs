@@ -147,6 +147,7 @@ public sealed class SettingsStore
             ReadBool(root["dropPreview"], d.DropPreview),
             ReadBool(root["animations"], d.Animations),
             ReadInt(root["animationDuration"], d.AnimationDuration),
+            ReadBool(root["taskbarAllWorkspaces"], d.TaskbarAllWorkspaces),
             ReadLaunch(root["launch"]),
             ReadSpaces(root["spaces"]));
     }
@@ -222,6 +223,7 @@ public sealed class SettingsStore
         root["dropPreview"] = settings.DropPreview;
         root["animations"] = settings.Animations;
         root["animationDuration"] = settings.AnimationDuration;
+        root["taskbarAllWorkspaces"] = settings.TaskbarAllWorkspaces;
         root["launch"] = WriteLaunch(root["launch"] as JsonObject, settings.Launch);
         root["spaces"] = WriteSpaces(settings, existingDesktops);
     }

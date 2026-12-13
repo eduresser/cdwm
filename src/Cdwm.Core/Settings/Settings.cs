@@ -24,6 +24,7 @@ public sealed record Settings(
     bool DropPreview,
     bool Animations,
     int AnimationDuration,
+    bool TaskbarAllWorkspaces,
     LaunchOverrides Launch,
     IReadOnlyDictionary<string, bool> SpaceTiling)
 {
@@ -40,6 +41,7 @@ public sealed record Settings(
         DropPreview: true,
         Animations: true,
         AnimationDuration: 350,
+        TaskbarAllWorkspaces: true,
         LaunchOverrides.None,
         new Dictionary<string, bool>(StringComparer.Ordinal));
 

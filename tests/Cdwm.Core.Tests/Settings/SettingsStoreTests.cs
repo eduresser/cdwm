@@ -280,4 +280,20 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(reloaded.Animations);
         Assert.Equal(120, reloaded.AnimationDuration);
     }
+
+    [Fact]
+    public void Taskbar_all_workspaces_defaults_on_reads_false_and_is_written_back()
+    {
+        WriteFile("""{ "gapInner": 8 }""");
+        Assert.True(NewStore().Load().TaskbarAllWorkspaces);
+
+        WriteFile("""{ "taskbarAllWorkspaces": false }""");
+        var store = NewStore();
+        var settings = store.Load();
+        Assert.False(settings.TaskbarAllWorkspaces);
+
+        store.Save(settings with { GapInner = 4 }, []);
+
+        Assert.False((bool)ReadFile()["taskbarAllWorkspaces"]!);
+    }
 }
