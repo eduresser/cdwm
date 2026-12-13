@@ -43,7 +43,7 @@ public class ManagerWorkspaceMoveTests
         world.Space(desktop).Tree.LeafOf(window.Id)!.LastRect;
 
     [Fact]
-    public void Moving_to_an_existing_workspace_lays_out_both_and_places_the_window_inside_the_plan()
+    public void Moving_to_an_existing_workspace_places_the_window_inside_the_plan_and_the_waiting_ones_once_shown()
     {
         var world = TwoBesideOneAhead();
 
@@ -54,9 +54,8 @@ public class ManagerWorkspaceMoveTests
         var cSlot = Slot(world, Desktop2, C);
         Assert.Equal(Slot(world, Desktop1, B), places[B.Id].VisibleFrame);
         Assert.Equal(world.Space(Desktop1).Tree.Root!.LastRect, places[B.Id].VisibleFrame);
-        Assert.Equal(cSlot, places[C.Id].VisibleFrame);
         Assert.True(places[B.Id].Animate);
-        Assert.False(places[C.Id].Animate);
+        Assert.False(places.ContainsKey(C.Id));
         Assert.False(places.ContainsKey(A.Id));
         Assert.Null(aSlot.Intersection(cSlot));
         var target = new DesktopRef.Existing(Desktop2);
@@ -70,7 +69,9 @@ public class ManagerWorkspaceMoveTests
         var reported = world.Handle(new WindowDesktopChanged(A.Id, Desktop2));
         var echoed = world.Handle(new LocationChanged(A.Id, aSlot));
 
-        Assert.Empty(switched.OfType<PlaceWindow>());
+        var shown = Places(switched);
+        Assert.Equal(cSlot, shown[C.Id].VisibleFrame);
+        Assert.False(shown.ContainsKey(A.Id));
         Assert.Empty(reported.OfType<PlaceWindow>());
         Assert.Empty(echoed.OfType<PlaceWindow>());
         Assert.Equal(aSlot, Slot(world, Desktop2, A));

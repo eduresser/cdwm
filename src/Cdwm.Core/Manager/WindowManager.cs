@@ -899,20 +899,38 @@ public sealed partial class WindowManager
         }
 
         LayOutAway(target);
-        if (!_out.TryTake(id, out var rect) || SpaceFor(target).Tree.LeafOf(id) is null)
+        var moved = new List<DesktopOp>();
+        if (SpaceFor(target).Tree.LeafOf(id) is not null)
+            TakeIntoPlan(tracked, moved);
+
+        // A console resized while its desktop is hidden loses its cursor position (the shell then fails to draw), so
+        // the windows already waiting on the target are laid out again, on screen, once the switch has shown them.
+        var waiting = SpaceFor(target).Tree.Windows.Where(w => w != id).ToList();
+        foreach (var other in waiting)
+            _out.TryTake(other, out _);
+        if (waiting.Count > 0)
+            _dirty.Add(target);
+
+        if (moved.Count == 0)
             return plan;
 
-        NotePlacedInPlan(tracked, rect);
-        var place = new PlaceWindowOp(id, rect, _out.IsRestoreFirst(id));
-        var ops = new List<DesktopOp>(plan.Ops.Count + 1);
+        var ops = new List<DesktopOp>(plan.Ops.Count + moved.Count);
         foreach (var op in plan.Ops)
         {
             ops.Add(op);
             if (ReferenceEquals(op, move))
-                ops.Add(place);
+                ops.AddRange(moved);
         }
 
         return new WorkspacePlan(ops);
+    }
+
+    private void TakeIntoPlan(TrackedWindow tracked, List<DesktopOp> places)
+    {
+        if (!_out.TryTake(tracked.Id, out var rect))
+            return;
+        NotePlacedInPlan(tracked, rect);
+        places.Add(new PlaceWindowOp(tracked.Id, rect, _out.IsRestoreFirst(tracked.Id)));
     }
 
     private void LayOutAway(SpaceKey key)
