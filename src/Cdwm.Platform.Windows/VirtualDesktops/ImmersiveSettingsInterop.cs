@@ -11,7 +11,10 @@ internal static class ImmersiveSettingsInterop
     internal const string SID_ImmersiveSettingsCache = "53660488-8855-460B-A9AB-5CFC6B5012CA";
     internal const string IID_IImmersiveSettingsCache = "4214F6FA-EB36-4E2F-9CA2-23FDC1832DF7";
 
-    private const int TaskbarFilterSetting = 6;
+    // The setting's number in that cache: 6 in Windows 10's SettingsHandlers_nt.dll, 8 in Windows 11's.
+    private const int Windows10TaskbarFilterSetting = 6;
+    private const int Windows11TaskbarFilterSetting = 8;
+    private const int Windows11FirstBuild = 22000;
     private const int HResultTimeout = unchecked((int)0x800705B4);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(3);
 
@@ -42,7 +45,7 @@ internal static class ImmersiveSettingsInterop
             var service = new Guid(SID_ImmersiveSettingsCache);
             var iid = new Guid(IID_IImmersiveSettingsCache);
             cache = provider.QueryService(ref service, ref iid);
-            return ((IImmersiveSettingsCache)cache).Reload(TaskbarFilterSetting);
+            return ((IImmersiveSettingsCache)cache).Reload(TaskbarFilterSetting(Environment.OSVersion.Version.Build));
         }
         catch (Exception ex)
         {
@@ -54,6 +57,9 @@ internal static class ImmersiveSettingsInterop
             Release(shell);
         }
     }
+
+    private static int TaskbarFilterSetting(int build) =>
+        build >= Windows11FirstBuild ? Windows11TaskbarFilterSetting : Windows10TaskbarFilterSetting;
 
     private static void Release(object? com)
     {
