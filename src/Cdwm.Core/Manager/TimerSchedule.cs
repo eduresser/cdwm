@@ -12,6 +12,7 @@ public enum TimerKind
     ResizeFollow,
     DragDwell,
     DesktopSwitch,
+    SizeCheck,
 }
 
 // Window is default for timers that are not about one window.

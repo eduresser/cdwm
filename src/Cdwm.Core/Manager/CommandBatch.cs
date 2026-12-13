@@ -50,12 +50,12 @@ internal sealed class CommandBatch
 
     public void Emit(Command command) => _commands.Add(command);
 
-    public PlacementBatch ToPlacements(Func<WindowId, bool> held)
+    public PlacementBatch ToPlacements(Func<WindowId, Rect, bool> held)
     {
         var batch = new PlacementBatch();
         foreach (var window in _order)
         {
-            if (!held(window))
+            if (!held(window, _wanted[window]))
                 batch.Want(window, _wanted[window]);
         }
 

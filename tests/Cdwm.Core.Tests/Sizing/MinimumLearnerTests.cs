@@ -24,11 +24,11 @@ public class MinimumLearnerTests
         Assert.Equal(0, store.Of(Win).LearnedMin.Width);
 
         Assert.False(store.Observe(Win, Asked(600), Seen(700), Area, Ms(3000)));
-        Assert.False(store.Observe(Win, Asked(600), Seen(700), Area, Ms(4000)));
+        Assert.False(store.Observe(Win, Asked(600), Seen(700), Area, Ms(3300)));
         Assert.Equal(0, store.Of(Win).LearnedMin.Width);
 
-        Assert.False(store.Observe(Win, Asked(600), Seen(702), Area, Ms(4400)));
-        Assert.True(store.Observe(Win, Asked(600), Seen(700), Area, Ms(4500)));
+        Assert.False(store.Observe(Win, Asked(600), Seen(702), Area, Ms(3450)));
+        Assert.True(store.Observe(Win, Asked(600), Seen(700), Area, Ms(3500)));
         Assert.Equal(new Size(700, 0), store.Of(Win).LearnedMin);
     }
 
@@ -38,9 +38,9 @@ public class MinimumLearnerTests
         var store = new ConstraintStore();
 
         store.Observe(Win, Asked(600), Seen(700), Area, Ms(0));
-        store.Observe(Win, Asked(600), Seen(710), Area, Ms(1000));
-        Assert.False(store.Observe(Win, Asked(600), Seen(710), Area, Ms(2000)));
-        Assert.True(store.Observe(Win, Asked(600), Seen(710), Area, Ms(2500)));
+        store.Observe(Win, Asked(600), Seen(710), Area, Ms(300));
+        Assert.False(store.Observe(Win, Asked(600), Seen(710), Area, Ms(700)));
+        Assert.True(store.Observe(Win, Asked(600), Seen(710), Area, Ms(800)));
         Assert.Equal(710, store.Of(Win).LearnedMin.Width);
     }
 
@@ -50,7 +50,7 @@ public class MinimumLearnerTests
         var store = new ConstraintStore();
 
         store.Observe(Win, Asked(600), Seen(1800), Area, Ms(0));
-        Assert.True(store.Observe(Win, Asked(600), Seen(1800), Area, Ms(1500)));
+        Assert.True(store.Observe(Win, Asked(600), Seen(1800), Area, Ms(500)));
         Assert.Equal(1440, store.Of(Win).LearnedMin.Width);
 
         Assert.False(store.Observe(Win, Asked(600), Seen(1800), Area, Ms(3000)));
@@ -64,7 +64,7 @@ public class MinimumLearnerTests
         store.SetDeclared(Win, new Size(900, 400), default);
 
         store.Observe(Win, Asked(600), Seen(700), Area, Ms(0));
-        Assert.True(store.Observe(Win, Asked(600), Seen(700), Area, Ms(1500)));
+        Assert.True(store.Observe(Win, Asked(600), Seen(700), Area, Ms(500)));
 
         Assert.Equal(new Size(900, 400), store.Of(Win).LearnedMin);
     }
@@ -119,7 +119,7 @@ public class MinimumLearnerTests
     {
         var store = new ConstraintStore();
         store.Observe(Win, Asked(600), Seen(700), Area, Ms(0));
-        store.Observe(Win, Asked(600), Seen(700), Area, Ms(1500));
+        store.Observe(Win, Asked(600), Seen(700), Area, Ms(500));
         Assert.Equal(700, store.Of(Win).LearnedMin.Width);
         return store;
     }

@@ -50,9 +50,21 @@ public sealed partial class WindowManager
     {
         if (Registry.Get(key.Window) is not { Unmanaged: false } tracked || _gate.Applied(key.Window) is not { } rect)
             return;
-        if (PlacementGate.InPlace(tracked.Frame, rect))
+        if (PlacementGate.InPlace(tracked.Frame, rect) || AwaitsLearning(key.Window, rect, _time.GetUtcNow()))
             return;
         _out.Force(key.Window, rect);
+    }
+
+    // Asking a refusing window for the same slot again only slides it back and restarts its refusal.
+    private bool AwaitsLearning(WindowId window, Rect wanted, DateTimeOffset now) =>
+        _gate.Applied(window) == wanted && _constraints.LearnDue(window) is { } due && due > Elapsed(now);
+
+    private bool ObserveSize(WindowId window, Rect applied, Rect frame, Rect workArea, DateTimeOffset now)
+    {
+        var learned = _constraints.Observe(window, applied, frame, workArea, Elapsed(now));
+        if (_constraints.LearnDue(window) is { } due)
+            ArmSizeCheck(window, DateTimeOffset.UnixEpoch + due);
+        return learned;
     }
 
     private void ForgetPlacements(WindowId id)
@@ -93,7 +105,7 @@ public sealed partial class WindowManager
             return;
 
         // A window that refused its slot is learned from rather than chased.
-        if (_constraints.Observe(id, applied, frame, monitor.WorkArea, Elapsed(now)))
+        if (ObserveSize(id, applied, frame, monitor.WorkArea, now))
         {
             Relayout(key);
             return;
@@ -531,7 +543,7 @@ public sealed partial class WindowManager
         if (_gate.Applied(window) is not { } applied)
             return true;
 
-        var learned = _constraints.Observe(window, applied, frame, monitor.WorkArea, Elapsed(now));
+        var learned = ObserveSize(window, applied, frame, monitor.WorkArea, now);
         var budged = !_reconcileSeen.TryGetValue(window, out var seen) || seen != frame;
         _reconcileSeen[window] = frame;
         _gate.NoteObserved(window, frame);

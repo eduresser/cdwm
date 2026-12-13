@@ -2,7 +2,10 @@ using Cdwm.Core.Geometry;
 
 namespace Cdwm.Core.Tiling.Sizing;
 
-public readonly record struct PendingOverflow(TimeSpan Since, Size Observed, bool Wide, bool Tall);
+public readonly record struct PendingOverflow(TimeSpan Since, Size Observed, bool Wide, bool Tall)
+{
+    public TimeSpan Due => Since + MinimumLearner.Hold;
+}
 
 public readonly record struct LearnStep(Size Learned, PendingOverflow? Pending)
 {
@@ -15,7 +18,7 @@ public static class MinimumLearner
 {
     public const int Slack = 40;
     public const int Jitter = 2;
-    public static readonly TimeSpan Hold = TimeSpan.FromMilliseconds(1500);
+    public static readonly TimeSpan Hold = TimeSpan.FromMilliseconds(500);
 
     public static LearnStep Step(
         Size learned,

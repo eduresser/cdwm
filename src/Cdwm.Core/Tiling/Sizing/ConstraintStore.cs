@@ -30,8 +30,13 @@ public sealed class ConstraintStore : IConstraintSource
         var changed = step.Changed(e.Learned);
         e.Learned = step.Learned;
         e.Pending = step.Pending;
+        e.LastObserved = now;
         return changed;
     }
+
+    // When the overflow seen last would be learned if the window still shows it; null when none is waiting.
+    public TimeSpan? LearnDue(WindowId w) =>
+        _entries.TryGetValue(w, out var e) && e.Pending is { } p && p.Due > e.LastObserved ? p.Due : null;
 
     public bool Forget(WindowId w, Axis axis)
     {
@@ -68,5 +73,6 @@ public sealed class ConstraintStore : IConstraintSource
         public Size DeclaredMax;
         public Size Learned;
         public PendingOverflow? Pending;
+        public TimeSpan LastObserved;
     }
 }

@@ -83,6 +83,71 @@ public class ManagerRobustnessTests
         Assert.DoesNotContain(A.Id, Places(world.Manager.Tick()).Keys);
     }
 
+    private static readonly Rect Refused = new(0, 0, 1200, 1040);
+
+    // A tiled alone, then B opens: A slides to the left half (animated, lands 550 ms later) and B is placed at once.
+    private static (ManagerFixture World, DateTimeOffset Landed) SlideAIntoLeftHalf()
+    {
+        var world = ExactWorld();
+        world.Start(A);
+        world.Time.Advance(TimeSpan.FromMilliseconds(1500));
+        world.Manager.Tick();
+        world.Time.Advance(TimeSpan.FromMilliseconds(100));
+
+        var placed = world.Handle(new WindowShown(B, Desktop1));
+        var slide = Places(placed)[A.Id];
+        Assert.Equal((LeftHalf, true), (slide.VisibleFrame, slide.Animate));
+        var landed = world.Time.Now.AddMilliseconds(slide.DurationMs + 200);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(100));
+        world.Handle(new LocationChanged(A.Id, Refused));
+        world.Time.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
+        world.Handle(Alive(false, Window(1, Refused), Window(2, RightHalf)));
+        return (world, landed);
+    }
+
+    private static IReadOnlyList<Command> CheckDue(ManagerFixture world, DateTimeOffset due, Rect frameOfA)
+    {
+        // B's first-placement check falls in between and finds it in place.
+        while (world.Manager.NextDue < due)
+        {
+            world.Time.Now = world.Manager.NextDue!.Value;
+            Assert.Empty(world.Manager.Tick());
+        }
+
+        Assert.Equal(due, world.Manager.NextDue);
+        world.Time.Now = due;
+        Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
+        return world.Handle(Alive(false, Window(1, frameOfA), Window(2, RightHalf)));
+    }
+
+    [Fact]
+    public void A_refused_slot_is_learned_and_laid_out_again_within_700_ms_of_landing_without_sliding_back_first()
+    {
+        var (world, landed) = SlideAIntoLeftHalf();
+
+        Assert.Empty(CheckDue(world, landed.AddMilliseconds(150), Refused).OfType<PlaceWindow>());
+
+        var relaid = Places(CheckDue(world, landed.AddMilliseconds(650), Refused));
+        Assert.Equal(Refused, world.Space(Desktop1).Tree.LeafOf(A.Id)!.LastRect);
+        var place = Assert.Single(relaid.Values);
+        Assert.Equal((B.Id, new Rect(1200, 0, 720, 1040)), (place.Window, place.VisibleFrame));
+    }
+
+    [Fact]
+    public void A_window_that_takes_its_slot_late_but_within_the_hold_teaches_nothing()
+    {
+        var (world, landed) = SlideAIntoLeftHalf();
+        Assert.Empty(CheckDue(world, landed.AddMilliseconds(150), Refused).OfType<PlaceWindow>());
+
+        world.Time.Now = landed.AddMilliseconds(400);
+        world.Handle(new LocationChanged(A.Id, LeftHalf));
+
+        Assert.Empty(CheckDue(world, landed.AddMilliseconds(650), LeftHalf).OfType<PlaceWindow>());
+        Assert.Equal(LeftHalf, world.Space(Desktop1).Tree.LeafOf(A.Id)!.LastRect);
+    }
+
     [Fact]
     public void An_ignored_window_that_becomes_a_normal_window_when_its_title_changes_is_tiled()
     {

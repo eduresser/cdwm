@@ -158,13 +158,17 @@ public sealed partial class WindowManager
 
     private void RunDueTimers()
     {
+        var collected = false;
         foreach (var key in _timers.TakeDue(_time.GetUtcNow()))
         {
             switch (key.Kind)
             {
                 case TimerKind.Reconcile:
-                    Emit(new CollectReconcileSnapshot());
+                    CollectOnce(ref collected);
                     ArmReconcile();
+                    break;
+                case TimerKind.SizeCheck:
+                    CollectOnce(ref collected);
                     break;
                 case TimerKind.DesktopSettle:
                     CleanUpDesktops();
@@ -185,6 +189,17 @@ public sealed partial class WindowManager
             }
         }
     }
+
+    private void CollectOnce(ref bool collected)
+    {
+        if (!collected)
+            Emit(new CollectReconcileSnapshot());
+        collected = true;
+    }
+
+    // Only a fresh look at the frames tells whether a window took its slot; the periodic reconcile is too late for that.
+    private void ArmSizeCheck(WindowId window, DateTimeOffset due) =>
+        _timers.ArmNoLaterThan(new TimerKey(TimerKind.SizeCheck, window), due);
 
     private void ArmReconcile() =>
         _timers.Arm(new TimerKey(TimerKind.Reconcile), _time.GetUtcNow() + _options.ReconcileInterval);
@@ -230,7 +245,7 @@ public sealed partial class WindowManager
     private IReadOnlyList<Command> Finish()
     {
         var now = _time.GetUtcNow();
-        var batch = _out.ToPlacements(w => _drag?.Window == w);
+        var batch = _out.ToPlacements((w, rect) => _drag?.Window == w || AwaitsLearning(w, rect, now));
         var places = _gate.Decide(batch, w => _out.IsRestoreFirst(w) ? null : Registry.Get(w)?.Frame);
         var result = new List<Command>(places.Count + _out.Commands.Count + 2);
         foreach (var place in places)
@@ -269,10 +284,18 @@ public sealed partial class WindowManager
         NotePlaced(tracked, rect, now);
         tracked.Frame = rect;
         _echoes.Expect(window, rect, now);
+        var landed = now;
         if (animate)
-            _echoes.Fly(window, now + TimeSpan.FromMilliseconds(_settings.AnimationDuration) + FlightGrace);
+        {
+            landed = now + TimeSpan.FromMilliseconds(_settings.AnimationDuration) + FlightGrace;
+            _echoes.Fly(window, landed);
+        }
         else
+        {
             _echoes.Land(window);
+        }
+
+        ArmSizeCheck(window, landed + _options.LandingCheck);
     }
 
     private bool ShouldAnimate(TrackedWindow tracked)
