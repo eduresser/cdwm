@@ -18,12 +18,12 @@ public class OutlineRulesTests
         new(settings ?? OutlineSettings.Default, Accent, os, scale, selection);
 
     [Fact]
-    public void Ring_hugs_the_focused_window_from_outside_with_system_radius_plus_thickness()
+    public void Ring_covers_the_system_border_line_and_hugs_the_window_with_system_radius_plus_thickness()
     {
         var plan = OutlineRules.Plan(Input(Tiled()));
 
         Assert.Equal(1, plan.Count);
-        Assert.Equal(new Ring(new Rect(98, 98, 804, 604), 2, 10, false, Accent, Notepad), plan.First);
+        Assert.Equal(new Ring(new Rect(99, 99, 802, 602), 2, 9, false, Accent, Notepad), plan.First);
     }
 
     [Fact]
@@ -31,12 +31,12 @@ public class OutlineRulesTests
     {
         var hiDpi = OutlineRules.Plan(Input(Tiled(), scale: 1.5)).First!.Value;
         Assert.Equal(3, hiDpi.Stroke);
-        Assert.Equal(15, hiDpi.OuterRadius);
-        Assert.Equal(new Rect(97, 97, 806, 606), hiDpi.Outer);
+        Assert.Equal(14, hiDpi.OuterRadius);
+        Assert.Equal(new Rect(98, 98, 804, 604), hiDpi.Outer);
 
         var win10 = OutlineRules.Plan(Input(Tiled(), OsFamily.Windows10)).First!.Value;
         Assert.Equal(0, win10.OuterRadius);
-        Assert.Equal(new Rect(98, 98, 804, 604), win10.Outer);
+        Assert.Equal(new Rect(99, 99, 802, 602), win10.Outer);
     }
 
     [Fact]
@@ -49,6 +49,7 @@ public class OutlineRulesTests
 
         Assert.Equal(3, ring.Stroke);
         Assert.Equal(15 + 3, ring.OuterRadius);
+        Assert.Equal(new Rect(97, 97, 806, 606), ring.Outer);
         Assert.Equal(0xFFFF0000u, ring.Argb);
     }
 
@@ -58,8 +59,8 @@ public class OutlineRulesTests
         var spilling = new OutlineTarget(SelectionKind.Window, new Rect(0, 0, 500, 500), new Rect(0, 0, 700, 500), Notepad);
         var elsewhere = spilling with { VisibleFrame = new Rect(2000, 0, 300, 300) };
 
-        Assert.Equal(new Rect(-2, -2, 704, 504), OutlineRules.Plan(Input(spilling)).First!.Value.Outer);
-        Assert.Equal(new Rect(-2, -2, 504, 504), OutlineRules.Plan(Input(elsewhere)).First!.Value.Outer);
+        Assert.Equal(new Rect(-1, -1, 702, 502), OutlineRules.Plan(Input(spilling)).First!.Value.Outer);
+        Assert.Equal(new Rect(-1, -1, 502, 502), OutlineRules.Plan(Input(elsewhere)).First!.Value.Outer);
     }
 
     public static TheoryData<string> HiddenConditions => new()
@@ -85,7 +86,7 @@ public class OutlineRulesTests
         };
 
         Assert.True(OutlineRules.Plan(hidden).IsHidden);
-        Assert.Equal(new Rect(98, 98, 804, 604), OutlineRules.Plan(shown).First!.Value.Outer);
+        Assert.Equal(new Rect(99, 99, 802, 602), OutlineRules.Plan(shown).First!.Value.Outer);
     }
 
     [Fact]
@@ -109,8 +110,8 @@ public class OutlineRulesTests
         var swap = OutlineRules.Plan(Input(right) with { SwapOrigin = left });
 
         Assert.Equal(2, swap.Count);
-        Assert.Equal(new Ring(new Rect(-2, -2, 504, 504), 2, 10, false, Accent, new WindowId(1)), swap.First);
-        Assert.Equal(new Ring(new Rect(498, -2, 504, 504), 2, 10, false, Accent, new WindowId(2)), swap.Second);
+        Assert.Equal(new Ring(new Rect(-1, -1, 502, 502), 2, 9, false, Accent, new WindowId(1)), swap.First);
+        Assert.Equal(new Ring(new Rect(499, -1, 502, 502), 2, 9, false, Accent, new WindowId(2)), swap.Second);
 
         Assert.Equal(1, OutlineRules.Plan(Input(left) with { SwapOrigin = left }).Count);
     }
@@ -124,7 +125,7 @@ public class OutlineRulesTests
 
         var ring = OutlineRules.Plan(Input(stack)).First!.Value;
 
-        Assert.Equal(new Ring(new Rect(-2, -2, 604, 404), 2, 10, true, Accent, member), ring);
+        Assert.Equal(new Ring(new Rect(-1, -1, 602, 402), 2, 9, true, Accent, member), ring);
         Assert.False(OutlineRules.Plan(Input(stack with { HasTabBar = false })).First!.Value.SquareTop);
     }
 }

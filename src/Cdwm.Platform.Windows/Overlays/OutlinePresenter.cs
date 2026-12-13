@@ -18,7 +18,7 @@ public sealed class OutlinePresenter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(log);
         _log = log;
-        _windows = [new LayeredOverlayWindow(log, "outline ring 1"), new LayeredOverlayWindow(log, "outline ring 2")];
+        _windows = [new LayeredOverlayWindow(log, "outline ring 1", aboveAnchor: true), new LayeredOverlayWindow(log, "outline ring 2", aboveAnchor: true)];
     }
 
     public IReadOnlyList<WindowId> Handles => [_windows[0].Handle, _windows[1].Handle];

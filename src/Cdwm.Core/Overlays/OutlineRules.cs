@@ -6,6 +6,9 @@ public static class OutlineRules
 {
     private const int Windows11SystemRadius = 8;
 
+    // Physical pixels at every scale.
+    private const int NativeBorder = 1;
+
     public static OutlinePlan Plan(in OutlineInput input)
     {
         if (!input.Settings.ActiveHint || input.DragActive || input.DesktopSwitchActive || input.Selection is not { } selection)
@@ -32,10 +35,13 @@ public static class OutlineRules
         if (TargetRect(t) is not { IsEmpty: false } rect)
             return null;
 
+        // A window with a standard frame has a 1 px system border line, darker on the active window: the ring
+        // covers it instead of running beside it.
+        var overlap = t.Kind != SelectionKind.Group && t.HasStandardCaption ? NativeBorder : 0;
         var radius = InnerRadius(t, input, scale);
-        var outerRadius = radius == 0 ? 0 : radius + stroke;
+        var outerRadius = radius == 0 ? 0 : radius + stroke - overlap;
         var squareTop = t.Kind == SelectionKind.Stack && t.HasTabBar;
-        return new Ring(rect.Inset(-stroke), stroke, outerRadius, squareTop, color, t.Anchor);
+        return new Ring(rect.Inset(overlap - stroke), stroke, outerRadius, squareTop, color, t.Anchor);
     }
 
     // A window spilling over its slot is marked where it is actually drawn.
