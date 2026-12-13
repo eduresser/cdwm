@@ -487,11 +487,23 @@ public sealed partial class WindowManager
             if (FocusedNode(tracked, space) is not { } node)
                 return;
 
-            var result = MoveStep.Apply(space.Tree, node, dir);
-            if (result.Kind is MoveStepKind.Done or MoveStepKind.ShiftFocus)
-                Relayout(space.Key);
-            if (result is { Kind: MoveStepKind.ShiftFocus, Focus: { } focus })
-                Emit(new FocusWindowCommand(focus));
+            var context = new MoveContext(
+                AreaOf(space.Key), CurrentGaps, _constraints, TabBarPixels(ScaleOf(Monitor(space.Key.MonitorId))));
+            space.Tree.Layout(context.Area, context.Gaps);
+            var plan = MovePlanner.Plan(space.Tree, node, dir, context);
+            var outcome = MovePlanner.Execute(space.Tree, node, dir, plan, context);
+            switch (outcome.Kind)
+            {
+                case MoveOutcomeKind.Moved:
+                    Relayout(space.Key);
+                    if (outcome.Focus is { } focus)
+                        Emit(new FocusWindowCommand(focus));
+                    break;
+                case MoveOutcomeKind.Leave:
+                    Workspace(new KeyAction(
+                        dir == Direction.Left ? ActionKind.MoveToPreviousWorkspace : ActionKind.MoveToNextWorkspace));
+                    break;
+            }
         });
     }
 
