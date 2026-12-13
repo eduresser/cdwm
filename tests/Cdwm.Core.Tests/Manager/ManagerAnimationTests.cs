@@ -36,8 +36,8 @@ public class ManagerAnimationTests
 
         var places = Places(MoveRight(world));
 
-        Assert.Equal(new PlaceWindow(A.Id, RightHalf, false, Animate: true), places[A.Id]);
-        Assert.Equal(new PlaceWindow(B.Id, LeftHalf, false, Animate: true), places[B.Id]);
+        Assert.Equal(new PlaceWindow(A.Id, RightHalf, false, Animate: true, DurationMs: 350), places[A.Id]);
+        Assert.Equal(new PlaceWindow(B.Id, LeftHalf, false, Animate: true, DurationMs: 350), places[B.Id]);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class ManagerAnimationTests
 
         var places = Places(world.Handle(new WindowShown(B, Desktop1)));
 
-        Assert.Equal(new PlaceWindow(A.Id, LeftHalf, false, Animate: true), places[A.Id]);
+        Assert.Equal(new PlaceWindow(A.Id, LeftHalf, false, Animate: true, DurationMs: 350), places[A.Id]);
         Assert.Equal(new PlaceWindow(B.Id, RightHalf, false, Animate: false), places[B.Id]);
     }
 
@@ -74,7 +74,7 @@ public class ManagerAnimationTests
 
         var drop = Places(world.Handle(new MoveSizeEnded(A.Id)));
 
-        Assert.Equal(new PlaceWindow(A.Id, LeftHalf, false, Animate: true), drop[A.Id]);
+        Assert.Equal(new PlaceWindow(A.Id, LeftHalf, false, Animate: true, DurationMs: 350), drop[A.Id]);
     }
 
     [Fact]

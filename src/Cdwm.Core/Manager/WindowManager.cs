@@ -247,7 +247,7 @@ public sealed partial class WindowManager
 
         var restoreFirst = _out.IsRestoreFirst(window);
         var animate = !restoreFirst && ShouldAnimate(tracked);
-        result.Add(new PlaceWindow(window, rect, restoreFirst, animate));
+        result.Add(new PlaceWindow(window, rect, restoreFirst, animate, animate ? _settings.AnimationDuration : 0));
         NotePlaced(tracked, rect, now);
         tracked.Frame = rect;
         _echoes.Expect(window, rect, now);

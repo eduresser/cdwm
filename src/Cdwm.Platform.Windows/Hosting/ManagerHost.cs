@@ -39,6 +39,7 @@ public sealed class ManagerHost : IDisposable
     private readonly StartupEnumerator _enumerator;
     private readonly EventTranslator _translator;
     private readonly CommandExecutor _executor;
+    private readonly WindowAnimator _animator;
     private readonly SwitchFollowUp _switchFollowUp;
     private readonly AutoResetEvent _wake = new(false);
     private readonly ConcurrentQueue<RawEvent> _raw = new();
@@ -83,8 +84,11 @@ public sealed class ManagerHost : IDisposable
         _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log);
         _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
         _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, log);
+        var placer = new WindowPlacer(log);
+        _animator = new WindowAnimator(placer, log);
         _executor = new CommandExecutor(
-            new WindowPlacer(log),
+            placer,
+            _animator,
             new Focuser(log),
             _desktops,
             new ShellLauncher(log.WarnTo("launcher")),
@@ -186,6 +190,7 @@ public sealed class ManagerHost : IDisposable
             _log.Warn(Area, "manager thread did not stop in time");
         Stop("event bridge", () => _bridge?.Wait(StopTimeout));
         Stop("desktop service", _desktops.Dispose);
+        Stop("window animator", _animator.Dispose);
         Stop("overlays", _executor.HideOverlays);
     }
 

@@ -35,6 +35,8 @@ internal static partial class Native
     internal const uint SMTO_ABORTIFHUNG = 0x0002;
     internal const uint INPUT_MOUSE = 0;
 
+    internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+
     internal const uint MONITORINFOF_PRIMARY = 0x00000001;
     internal const int MDT_EFFECTIVE_DPI = 0;
     internal const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x00000001;
@@ -122,4 +124,11 @@ internal static partial class Native
 
     [LibraryImport(Shcore)]
     internal static partial int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [LibraryImport(Dwmapi)]
+    internal static partial int DwmFlush();
+
+    [LibraryImport(User32, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static unsafe partial bool SystemParametersInfoW(uint action, uint param, void* value, uint winIni);
 }

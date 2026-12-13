@@ -28,6 +28,7 @@ internal sealed class CommandExecutor
     private const string Area = "commands";
 
     private readonly WindowPlacer _placer;
+    private readonly WindowAnimator _animator;
     private readonly Focuser _focuser;
     private readonly VirtualDesktopService _desktops;
     private readonly ShellLauncher _launcher;
@@ -39,6 +40,7 @@ internal sealed class CommandExecutor
 
     public CommandExecutor(
         WindowPlacer placer,
+        WindowAnimator animator,
         Focuser focuser,
         VirtualDesktopService desktops,
         ShellLauncher launcher,
@@ -49,6 +51,7 @@ internal sealed class CommandExecutor
         ILog log)
     {
         _placer = placer;
+        _animator = animator;
         _focuser = focuser;
         _desktops = desktops;
         _launcher = launcher;
@@ -83,8 +86,6 @@ internal sealed class CommandExecutor
 
     public void Close(WindowId window) => _placer.Close(window);
 
-    // The pointer is still down on the tab bar: the window's own move loop takes over and follows it, so the
-    // drag is an ordinary title-bar drag for Windows and for the manager.
     public void HideOverlays() => PostToUi("hiding overlays", _ui.HideOverlays);
 
     private bool ExecuteOne(Command command, List<CoreEvent> followUps)
@@ -92,7 +93,7 @@ internal sealed class CommandExecutor
         switch (command)
         {
             case PlaceWindow place:
-                Report(place.Window, _placer.Place(place.Window, place.VisibleFrame, place.RestoreFirst), followUps);
+                Place(place, followUps);
                 break;
             case FocusWindowCommand focus:
                 _focuser.Focus(focus.Window);
@@ -133,6 +134,16 @@ internal sealed class CommandExecutor
         }
 
         return false;
+    }
+
+    private void Place(PlaceWindow place, List<CoreEvent> followUps)
+    {
+        if (place is { Animate: true, RestoreFirst: false, DurationMs: > 0 } && WindowAnimator.EffectsOn() &&
+            _animator.Animate(place.Window, place.VisibleFrame, place.DurationMs))
+            return;
+
+        _animator.Cancel(place.Window);
+        Report(place.Window, _placer.Place(place.Window, place.VisibleFrame, place.RestoreFirst), followUps);
     }
 
     // Other failures are already logged by the placer; the reconcile corrects whatever they left.

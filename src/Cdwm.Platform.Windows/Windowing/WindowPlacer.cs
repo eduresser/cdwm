@@ -82,26 +82,49 @@ public sealed class WindowPlacer
         }
     }
 
+    // Visible frame and shadow of a normal (not minimized or maximized) window, or null when they cannot be read.
+    internal static (Rect Visible, Shadow Shadow)? ReadFrame(nint hwnd)
+    {
+        if (!Native.IsWindow(hwnd) || Native.IsIconic(hwnd) || Native.IsZoomed(hwnd))
+            return null;
+        return ReadBounds(hwnd) is var (window, frame) ? (frame.ToRect(), Shadow.Between(window, frame)) : null;
+    }
+
+    // One step of a slide: no restore, no failure classification; the final step goes through Place.
+    internal static bool Step(nint hwnd, Rect visibleFrame, Shadow shadow)
+    {
+        var outer = shadow.AddTo(visibleFrame);
+        return Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, outer.Width, outer.Height, PlaceFlags);
+    }
+
     // A window whose frame cannot be read is placed without border compensation rather than not at all.
-    private static unsafe Rect OuterRect(nint hwnd, Rect visible)
+    private static Rect OuterRect(nint hwnd, Rect visible) =>
+        ReadBounds(hwnd) is var (window, frame) ? Shadow.Between(window, frame).AddTo(visible) : visible;
+
+    private static unsafe (Native.RECT Window, Native.RECT Frame)? ReadBounds(nint hwnd)
     {
         if (!Native.GetWindowRect(hwnd, out var window))
-            return visible;
+            return null;
 
         Native.RECT frame;
         if (Native.Failed(Native.DwmGetWindowAttribute(
                 hwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, &frame, (uint)sizeof(Native.RECT))))
-            return visible;
-
-        return AddShadow(visible, window, frame);
+            return null;
+        return (window, frame);
     }
 
-    private static Rect AddShadow(Rect visible, Native.RECT window, Native.RECT frame) =>
-        Rect.FromEdges(
-            visible.X - Math.Max(0, frame.Left - window.Left),
-            visible.Y - Math.Max(0, frame.Top - window.Top),
-            visible.Right + Math.Max(0, window.Right - frame.Right),
-            visible.Bottom + Math.Max(0, window.Bottom - frame.Bottom));
+    // The invisible resize border around the visible frame.
+    internal readonly record struct Shadow(int Left, int Top, int Right, int Bottom)
+    {
+        public static Shadow Between(Native.RECT window, Native.RECT frame) => new(
+            Math.Max(0, frame.Left - window.Left),
+            Math.Max(0, frame.Top - window.Top),
+            Math.Max(0, window.Right - frame.Right),
+            Math.Max(0, window.Bottom - frame.Bottom));
+
+        public Rect AddTo(Rect visible) =>
+            Rect.FromEdges(visible.X - Left, visible.Y - Top, visible.Right + Right, visible.Bottom + Bottom);
+    }
 
     // GlazeWM's route: SetWindowPos on a zoomed window keeps it maximized, so the restore carries the target as the
     // normal position. The shadow was measured in the maximized state; the next observed frame corrects any residue.
