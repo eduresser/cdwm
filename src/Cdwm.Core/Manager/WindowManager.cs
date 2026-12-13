@@ -527,6 +527,12 @@ public sealed partial class WindowManager
             if (FocusedNode(tracked, space) is not { } node)
                 return;
 
+            if (node is Leaf { Stack.Windows.Count: > 1 } stack)
+            {
+                MoveTab(space, stack, dir);
+                return;
+            }
+
             var context = new MoveContext(
                 AreaOf(space.Key), CurrentGaps, _constraints, TabBarPixels(ScaleOf(Monitor(space.Key.MonitorId))));
             space.Tree.Layout(context.Area, context.Gaps);
@@ -545,6 +551,17 @@ public sealed partial class WindowManager
                     break;
             }
         });
+    }
+
+    private void MoveTab(Space space, Leaf stack, Direction dir)
+    {
+        var result = StackTabs.MoveTab(space.Tree, stack, dir);
+        if (result.Kind is MoveStepKind.None or MoveStepKind.Further)
+            return;
+
+        Relayout(space.Key);
+        if (result.Focus is { } focus)
+            Emit(new FocusWindowCommand(focus));
     }
 
     // Only a window that left a tiled slot goes back into it; full-screen and floating ones stay as they are.
@@ -715,12 +732,8 @@ public sealed partial class WindowManager
     {
         WithFocused((tracked, space) =>
         {
-            if (space.Tree.LeafOf(tracked.Id) is not { Stack: { Windows.Count: > 1 } stack } leaf)
-                return;
-
-            var index = ((stack.Active + step) % stack.Windows.Count + stack.Windows.Count) % stack.Windows.Count;
-            space.Tree.SetStackActive(leaf, index);
-            Emit(new FocusWindowCommand(stack.Windows[index]));
+            if (space.Tree.LeafOf(tracked.Id) is { } leaf && StackTabs.Cycle(leaf, step) is { } active)
+                Emit(new FocusWindowCommand(active));
         });
     }
 
