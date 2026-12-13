@@ -68,7 +68,9 @@ public sealed class FileLog : ILog, IDisposable
                     return;
                 }
 
-                _writer!.WriteLine(line);
+                // A forwarding launch writes to the same file; append after whatever it wrote.
+                _writer!.BaseStream.Seek(0, SeekOrigin.End);
+                _writer.WriteLine(line);
                 _written += bytes;
             }
         }
@@ -104,7 +106,7 @@ public sealed class FileLog : ILog, IDisposable
         CloseWriter();
         Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, Prefix + day.ToString(DayFormat, CultureInfo.InvariantCulture) + Extension);
-        var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
         _writer = new StreamWriter(stream, Utf8) { AutoFlush = true };
         _day = day;
         _written = stream.Length;

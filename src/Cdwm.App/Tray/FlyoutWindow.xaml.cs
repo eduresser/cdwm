@@ -122,7 +122,9 @@ public partial class FlyoutWindow : FluentWindow
         ApplicationThemeManager.Changed -= OnThemeChanged;
         try
         {
-            SystemThemeWatcher.UnWatch(this);
+            // The watcher only knows panels that were shown at least once.
+            if (IsLoaded)
+                SystemThemeWatcher.UnWatch(this);
             Close();
         }
         catch (Exception ex)
