@@ -159,21 +159,11 @@ public sealed class ActivationPipe : IDisposable
         return end < 0 ? text : text[..end];
     }
 
-    // DACL: this user (and SYSTEM) only. Medium label without no-write-up, so a non-elevated Start menu launch
-    // can reach an elevated instance. One instance, created first, so nobody can squat the name meanwhile.
-    private NamedPipeServerStream Create()
-    {
-        var sid = CurrentUserSid();
-        try
-        {
-            return Create($"D:P(A;;FRFW;;;{sid})(A;;FA;;;SY)S:(ML;;NW;;;ME)");
-        }
-        catch (Exception ex) when (ex is not IOException)
-        {
-            _log.Warn(Area, $"activation pipe label rejected ({ex.GetType().Name}); using the user-only access list alone");
-            return Create($"D:P(A;;FRFW;;;{sid})(A;;FA;;;SY)");
-        }
-    }
+    // DACL: this user (and SYSTEM) only. No integrity label: a pipe an elevated process creates carries none, so a
+    // non-elevated Start menu launch can still write to it, and a label (a SACL) needs a privilege CDWM lacks.
+    // One instance, created first, so nobody can squat the name meanwhile.
+    private static NamedPipeServerStream Create() =>
+        Create($"D:P(A;;FRFW;;;{CurrentUserSid()})(A;;FA;;;SY)");
 
     private static NamedPipeServerStream Create(string sddl)
     {
