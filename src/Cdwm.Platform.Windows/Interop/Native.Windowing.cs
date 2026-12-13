@@ -37,7 +37,6 @@ internal static partial class Native
     internal const uint INPUT_MOUSE = 0;
 
     internal const int SM_CXMINTRACK = 34;
-    internal const int SM_CYMINTRACK = 35;
 
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 

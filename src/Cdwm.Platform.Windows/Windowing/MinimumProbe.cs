@@ -5,8 +5,9 @@ using Cdwm.Platform.Windows.Interop;
 
 namespace Cdwm.Platform.Windows.Windowing;
 
-// Other processes' WM_GETMINMAXINFO cannot be sent across processes, but a synchronous 1x1 SetWindowPos makes
-// Windows apply it at once: the frame right after is the app's minimum. The window is put back before returning.
+// Other processes' WM_GETMINMAXINFO cannot be sent across processes, but a synchronous SetWindowPos to width 1 makes
+// Windows apply it at once: the frame right after has the app's minimum width. The window is put back before
+// returning. Only the width: a terminal squeezed to one row pushes its visible lines into the scrollback for good.
 public sealed class MinimumProbe
 {
     private const uint ProbeFlags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER;
@@ -106,7 +107,7 @@ public sealed class MinimumProbe
         if (!Native.GetWindowRect(hwnd, out var original))
             return null;
         var outer = original.ToRect();
-        if (!Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, 1, 1, ProbeFlags))
+        if (!Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, 1, outer.Height, ProbeFlags))
             return null;
 
         bool read;
@@ -128,10 +129,9 @@ public sealed class MinimumProbe
     {
         var dpi = Native.GetDpiForWindow(hwnd);
         var systemWidth = dpi == 0 ? Native.GetSystemMetrics(Native.SM_CXMINTRACK) : Native.GetSystemMetricsForDpi(Native.SM_CXMINTRACK, dpi);
-        var systemHeight = dpi == 0 ? Native.GetSystemMetrics(Native.SM_CYMINTRACK) : Native.GetSystemMetricsForDpi(Native.SM_CYMINTRACK, dpi);
-        if (probed.Width <= systemWidth && probed.Height <= systemHeight)
+        if (probed.Width <= systemWidth)
             return null;
-        return new SizeLimits(probed, default);
+        return new SizeLimits(new Size(probed.Width, 0), default);
     }
 
     private static unsafe bool TryReadFrame(nint hwnd, out Rect frame)
