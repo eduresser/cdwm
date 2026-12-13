@@ -1,0 +1,461 @@
+using System.Collections.Concurrent;
+using Cdwm.Core.Geometry;
+using Cdwm.Core.Input;
+using Cdwm.Core.Manager;
+using Cdwm.Platform.Windows.Events;
+using Cdwm.Platform.Windows.Input;
+using Cdwm.Platform.Windows.Interop;
+using Cdwm.Platform.Windows.VirtualDesktops;
+using Cdwm.Platform.Windows.Windowing;
+
+namespace Cdwm.Platform.Windows.Hosting;
+
+// The window manager's only thread. Hook, keyboard, desktop poller and UI threads just enqueue and wake it.
+public sealed class ManagerHost : IDisposable
+{
+    private const string Area = "host";
+    private const int MaxRawBatch = 512;
+    private const int MaxChainedEvents = 256;
+    private static readonly TimeSpan DisplaySettle = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
+
+    private readonly WindowManager _manager;
+    private readonly IManagerUi _ui;
+    private readonly TimeProvider _time;
+    private readonly ILog _log;
+    private readonly VirtualDesktopService _desktops;
+    private readonly WinEventSource _events;
+    private readonly KeyActionRing _keys;
+    private readonly KeyboardHookThread _keyboard;
+    private readonly DesktopPoller _poller;
+    private readonly StartupEnumerator _enumerator;
+    private readonly EventTranslator _translator;
+    private readonly CommandExecutor _executor;
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly ConcurrentQueue<RawEvent> _raw = new();
+    private readonly ConcurrentQueue<object> _inbox = new();
+    private readonly Queue<CoreEvent> _chain = new();
+    private readonly List<CoreEvent> _translated = [];
+    private readonly List<CoreEvent> _followUps = [];
+    private readonly List<RawEvent> _batch = [];
+    private readonly object _lifecycle = new();
+
+    private Thread? _owner;
+    private Task? _bridge;
+    private bool _started;
+    private volatile bool _stopping;
+    private DateTimeOffset? _monitorsDue;
+
+    public ManagerHost(
+        WindowManager manager,
+        IManagerUi ui,
+        Action<Action> postToUi,
+        ILog log,
+        TimeProvider? time = null,
+        Keymap? keymap = null)
+    {
+        ArgumentNullException.ThrowIfNull(manager);
+        ArgumentNullException.ThrowIfNull(ui);
+        ArgumentNullException.ThrowIfNull(postToUi);
+        ArgumentNullException.ThrowIfNull(log);
+        _manager = manager;
+        _ui = ui;
+        _log = log;
+        _time = time ?? TimeProvider.System;
+
+        Monitors = new MonitorService(log);
+        var reader = new WindowSnapshotReader(log.WarnTo("snapshot"));
+        _desktops = new VirtualDesktopService(log.WarnTo("desktops"));
+        _events = new WinEventSource(log);
+        _keys = new KeyActionRing(Wake);
+        _keyboard = new KeyboardHookThread(keymap ?? Keymap.Default, _keys, log.WarnTo("keyboard"));
+        _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
+        _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log);
+        _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, log);
+        _executor = new CommandExecutor(
+            new WindowPlacer(log),
+            new Focuser(log),
+            _desktops,
+            new ShellLauncher(log.WarnTo("launcher")),
+            ui,
+            postToUi,
+            Describe,
+            log);
+    }
+
+    // Shared with the composition root (panel placement) so monitors are read one way only.
+    public MonitorService Monitors { get; }
+
+    public bool KeyboardActive { get; private set; }
+
+    // False when the window event hooks could not be installed: nothing would ever be tiled.
+    public async Task<bool> StartAsync()
+    {
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            if (_started)
+                return true;
+            _started = true;
+        }
+
+        await _desktops.StartAsync().ConfigureAwait(false);
+
+        // Hooked before the enumeration so nothing that opens meanwhile is missed; the owner applies the
+        // start-up snapshot before any of those events.
+        var hooked = _events.Start();
+        if (!hooked)
+            _log.Error(Area, "window event hooks unavailable; windows will not be managed");
+        _bridge = Task.Run(BridgeAsync);
+
+        _inbox.Enqueue(await _enumerator.EnumerateAsync().ConfigureAwait(false));
+        _owner = new Thread(OwnerLoop) { IsBackground = true, Name = "cdwm-manager" };
+        _owner.Start();
+
+        KeyboardActive = _keyboard.Start();
+        if (!KeyboardActive)
+            _log.Error(Area, "keyboard hook unavailable; shortcuts are disabled");
+        _poller.Start();
+        return hooked;
+    }
+
+    // Thread-safe entry for events raised outside the hook threads (panel, settings, desktop poller).
+    public void Post(CoreEvent e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        Enqueue(e);
+    }
+
+    public void ActivateWindow(WindowId window) => Enqueue(new Action(() => _executor.Activate(window)));
+
+    public void CloseWindow(WindowId window) => Enqueue(new Action(() => _executor.Close(window)));
+
+    // Tab tear-off and stack-handle drags: the capture is already released, the pointer is still down.
+    public void StartDrag(WindowId window, Point cursor) =>
+        Enqueue(new Action(() => _executor.StartDrag(window, cursor)));
+
+    // Windows stay where they are (nothing is restored or re-placed on the way out).
+    public void Dispose()
+    {
+        lock (_lifecycle)
+        {
+            if (_stopping)
+                return;
+            _stopping = true;
+        }
+
+        Stop("keyboard hook", _keyboard.Dispose);
+        Stop("desktop poller", _poller.Dispose);
+        Stop("window events", _events.Dispose);
+        Wake();
+        if (_owner is not null && _owner != Thread.CurrentThread && !_owner.Join(StopTimeout))
+            _log.Warn(Area, "manager thread did not stop in time");
+        Stop("event bridge", () => _bridge?.Wait(StopTimeout));
+        Stop("desktop service", _desktops.Dispose);
+        Stop("overlays", _executor.HideOverlays);
+    }
+
+    private void Enqueue(object item)
+    {
+        if (_stopping)
+            return;
+        _inbox.Enqueue(item);
+        Wake();
+    }
+
+    private void Wake()
+    {
+        try
+        {
+            _wake.Set();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void Stop(string what, Action stop)
+    {
+        try
+        {
+            stop();
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"stopping {what} failed", ex);
+        }
+    }
+
+    private async Task BridgeAsync()
+    {
+        try
+        {
+            var reader = _events.Events;
+            while (await reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (reader.TryRead(out var raw))
+                    _raw.Enqueue(raw);
+                Wake();
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, "window event bridge stopped", ex);
+        }
+    }
+
+    private void OwnerLoop()
+    {
+        while (!_stopping)
+        {
+            try
+            {
+                DrainInbox();
+                DrainKeys();
+                DrainRaw();
+                RunMonitorRead();
+                RunManagerTimers();
+            }
+            catch (Exception ex)
+            {
+                _log.Error(Area, "manager loop iteration failed", ex);
+            }
+
+            try
+            {
+                _wake.WaitOne(NextWait());
+            }
+            catch (Exception ex)
+            {
+                _log.Error(Area, "manager loop wait failed", ex);
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private void DrainInbox()
+    {
+        while (!_stopping && _inbox.TryDequeue(out var item))
+        {
+            switch (item)
+            {
+                case CoreEvent e:
+                    Process(e);
+                    break;
+                case Action work:
+                    RunWork(work);
+                    break;
+            }
+        }
+    }
+
+    private void RunWork(Action work)
+    {
+        try
+        {
+            work();
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, "tab bar request failed", ex);
+        }
+    }
+
+    private void DrainKeys()
+    {
+        while (!_stopping && _keys.TryTake(out var action))
+            Process(new ActionRequested(action));
+
+        var dropped = _keys.TakeDroppedCount();
+        if (dropped > 0)
+            _log.Warn(Area, $"{dropped} keyboard actions dropped (manager busy)");
+    }
+
+    private void DrainRaw()
+    {
+        while (!_stopping && !_raw.IsEmpty)
+        {
+            _batch.Clear();
+            while (_batch.Count < MaxRawBatch && _raw.TryDequeue(out var raw))
+            {
+                if (raw.Kind == RawEventKind.DisplayChanged)
+                    _monitorsDue ??= _time.GetUtcNow() + DisplaySettle;
+                else
+                    _batch.Add(raw);
+            }
+
+            _translator.Coalesce(_batch);
+            foreach (var raw in _batch)
+            {
+                _translated.Clear();
+                _translator.Translate(raw, _translated);
+                foreach (var e in _translated)
+                    Process(e);
+            }
+        }
+    }
+
+    // Display, work-area and DPI broadcasts come in bursts; one re-read after they settle covers them all.
+    private void RunMonitorRead()
+    {
+        if (_monitorsDue is not { } due || due > _time.GetUtcNow())
+            return;
+
+        _monitorsDue = null;
+        IReadOnlyList<MonitorInfo> monitors;
+        try
+        {
+            monitors = Monitors.Read();
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, "re-reading monitors failed", ex);
+            return;
+        }
+
+        if (monitors.Count == 0)
+            _log.Warn(Area, "no monitor reported after a display change; keeping the previous layout");
+        else
+            Process(new MonitorsChanged(monitors));
+    }
+
+    private void RunManagerTimers()
+    {
+        if (_manager.NextDue is { } due && due <= _time.GetUtcNow())
+            Run(nameof(WindowManager.Tick), _manager.Tick);
+    }
+
+    private TimeSpan NextWait()
+    {
+        var now = _time.GetUtcNow();
+        var wait = MaxWait;
+        if (_manager.NextDue is { } due && due - now < wait)
+            wait = due - now;
+        if (_monitorsDue is { } monitorsDue && monitorsDue - now < wait)
+            wait = monitorsDue - now;
+        return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
+    }
+
+    private void Process(CoreEvent e)
+    {
+        Observe(e);
+        Run(e, () => _manager.Handle(e));
+    }
+
+    // Follow-ups (placement failures, reconcile snapshots) are handled before the next queued event, in order.
+    private void Run(object origin, Func<IReadOnlyList<Command>> step)
+    {
+        var reconciled = false;
+        var steps = 0;
+        Execute(origin, step, ref reconciled);
+        while (_chain.TryDequeue(out var next))
+        {
+            if (++steps > MaxChainedEvents)
+            {
+                _log.Warn(Area, $"dropping {_chain.Count + 1} chained events after {Describe(origin)}");
+                _chain.Clear();
+                break;
+            }
+
+            Observe(next);
+            Execute(next, () => _manager.Handle(next), ref reconciled);
+        }
+    }
+
+    private void Execute(object origin, Func<IReadOnlyList<Command>> step, ref bool reconciled)
+    {
+        IReadOnlyList<Command> commands;
+        try
+        {
+            commands = step();
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"handling {Describe(origin)} failed; requesting a reconcile", ex);
+            commands = [new CollectReconcileSnapshot()];
+        }
+
+        _followUps.Clear();
+        var reconcile = _executor.Execute(commands, _followUps);
+        foreach (var followUp in _followUps)
+            _chain.Enqueue(followUp);
+
+        // One snapshot per chain: a reconcile that fails again waits for the periodic one instead of looping.
+        if (reconcile && !reconciled)
+        {
+            reconciled = true;
+            if (CollectReconcile() is { } snapshot)
+                _chain.Enqueue(snapshot);
+        }
+    }
+
+    private ReconcileSnapshot? CollectReconcile()
+    {
+        try
+        {
+            var alive = _enumerator.EnumerateAsync().GetAwaiter().GetResult();
+            return new ReconcileSnapshot(alive.BottomToTop, alive.DesktopOf, LeftButtonDown());
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, "collecting the reconcile snapshot failed", ex);
+            return null;
+        }
+    }
+
+    // Keeps the maximize detection in step with what the manager was told by snapshots.
+    private void Observe(CoreEvent e)
+    {
+        switch (e)
+        {
+            case Startup startup:
+                foreach (var snapshot in startup.BottomToTop)
+                    _translator.Remember(snapshot);
+                break;
+            case ReconcileSnapshot reconcile:
+                foreach (var snapshot in reconcile.Alive)
+                    _translator.Remember(snapshot);
+                break;
+        }
+    }
+
+    private static bool LeftButtonDown()
+    {
+        var key = Native.GetSystemMetrics(Native.SM_SWAPBUTTON) != 0 ? Native.VK_RBUTTON : Native.VK_LBUTTON;
+        return (Native.GetAsyncKeyState(key) & 0x8000) != 0;
+    }
+
+    private string Describe(object origin) => origin switch
+    {
+        CoreEvent e when WindowOf(e) is { } window => $"{e.GetType().Name} for {Describe(window)}",
+        CoreEvent e => e.GetType().Name,
+        _ => origin.ToString() ?? string.Empty,
+    };
+
+    // Process and class only: titles never reach the log.
+    private string Describe(WindowId window) =>
+        _manager.View.Windows.Get(window)?.Snapshot is { } s
+            ? $"window {window} ({s.ProcessName}, {s.ClassName})"
+            : $"window {window}";
+
+    private static WindowId? WindowOf(CoreEvent e) => e switch
+    {
+        WindowShown x => x.Window.Id,
+        WindowHidden x => x.Window,
+        WindowDestroyed x => x.Window,
+        CloakChanged x => x.Window.Id,
+        ForegroundChanged x => x.Window?.Id,
+        MinimizeStarted x => x.Window,
+        MinimizeEnded x => x.Window.Id,
+        MaximizeChanged x => x.Window.Id,
+        MoveSizeStarted x => x.Window,
+        MoveSizeEnded x => x.Window,
+        DragMoved x => x.Window,
+        LocationChanged x => x.Window,
+        TitleChanged x => x.Window.Id,
+        WindowDesktopChanged x => x.Window,
+        PlacementFailed x => x.Window,
+        _ => null,
+    };
+}
