@@ -20,6 +20,9 @@ public sealed class ManagerHost : IDisposable
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
 
+    // Bug reports: every event and the commands it produced, without titles.
+    private static readonly bool Trace = Environment.GetEnvironmentVariable("CDWM_TRACE") == "1";
+
     private readonly WindowManager _manager;
     private readonly IManagerUi _ui;
     private readonly TimeProvider _time;
@@ -386,6 +389,9 @@ public sealed class ManagerHost : IDisposable
             commands = [new CollectReconcileSnapshot()];
         }
 
+        if (Trace)
+            TraceStep(origin, commands);
+
         _followUps.Clear();
         var reconcile = _executor.Execute(commands, _followUps);
         foreach (var followUp in _followUps)
@@ -439,6 +445,40 @@ public sealed class ManagerHost : IDisposable
         var key = Native.GetSystemMetrics(Native.SM_SWAPBUTTON) != 0 ? Native.VK_RBUTTON : Native.VK_LBUTTON;
         return (Native.GetAsyncKeyState(key) & 0x8000) != 0;
     }
+
+    private void TraceStep(object origin, IReadOnlyList<Command> commands)
+    {
+        if (origin is LocationChanged or DragMoved && commands.Count == 0)
+            return;
+
+        var line = origin switch
+        {
+            WindowShown x => $"WindowShown {Snapshot(x.Window)}",
+            CloakChanged x => $"CloakChanged {Snapshot(x.Window)}",
+            ForegroundChanged { Window: { } w } => $"ForegroundChanged {Snapshot(w)}",
+            MinimizeEnded x => $"MinimizeEnded {Snapshot(x.Window)}",
+            MaximizeChanged x => $"MaximizeChanged {Snapshot(x.Window)}",
+            TitleChanged x => $"TitleChanged {Snapshot(x.Window)}",
+            ActionRequested x => $"ActionRequested {x.Action}",
+            LocationChanged x => $"LocationChanged {Describe(x.Window)} {x.VisibleFrame}",
+            PlacementFailed x => $"PlacementFailed {Describe(x.Window)} {x.Error}",
+            Startup x => $"Startup monitors [{string.Join("; ", x.Monitors)}] layout {x.Layout} windows " +
+                string.Join(" | ", x.BottomToTop.Select(w => $"{Snapshot(w)} desktop {x.DesktopOf.GetValueOrDefault(w.Id)}")),
+            ReconcileSnapshot x => $"ReconcileSnapshot ({x.Alive.Count} windows)",
+            _ => Describe(origin),
+        };
+        var produced = string.Join("; ", commands.Select(c => c switch
+        {
+            UpdateOverlays => "UpdateOverlays",
+            PersistSettings => "PersistSettings",
+            _ => c.ToString(),
+        }));
+        _log.Info("trace", $"{line} -> [{produced}]");
+    }
+
+    private static string Snapshot(Core.Windows.WindowSnapshot s) =>
+        $"window {s.Id} ({s.ProcessName}, {s.ClassName}, frame {s.VisibleFrame}, style {s.Style}, ex {s.ExStyle}, " +
+        $"owner {s.Owner}, cloak {s.Cloak}, min {s.IsMinimized}, max {s.IsMaximized}, elevated {s.IsElevated})";
 
     private string Describe(object origin) => origin switch
     {
