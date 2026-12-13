@@ -172,16 +172,8 @@ public sealed class SettingsStore
     private static string? ReadString(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
 
-    private static uint? ReadColor(JsonNode? node)
-    {
-        var text = ReadString(node);
-        if (text is not { Length: 7 } || text[0] != '#')
-            return null;
-
-        return uint.TryParse(text.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb)
-            ? 0xFF000000u | rgb
-            : null;
-    }
+    private static uint? ReadColor(JsonNode? node) =>
+        HintColorMath.TryParseHex(ReadString(node), out var argb) ? argb : null;
 
     private static LaunchOverrides ReadLaunch(JsonNode? node)
     {
@@ -220,9 +212,7 @@ public sealed class SettingsStore
         root["activeHint"] = settings.ActiveHint;
         root["hintThickness"] = settings.HintThickness;
         root["hintRadius"] = settings.HintRadius;
-        root["hintColor"] = settings.HintColor is { } color
-            ? string.Create(CultureInfo.InvariantCulture, $"#{color & 0xFFFFFF:X6}")
-            : null;
+        root["hintColor"] = settings.HintColor is { } color ? HintColorMath.ToHex(color) : null;
         root["gapInner"] = settings.GapInner;
         root["gapOuter"] = settings.GapOuter;
         root["tabBar"] = settings.TabBar;

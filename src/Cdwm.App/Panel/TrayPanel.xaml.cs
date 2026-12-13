@@ -1,8 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using Cdwm.App.Tray;
-using Cdwm.Platform.Windows.Windowing;
 
 namespace Cdwm.App.Panel;
 
@@ -21,14 +19,14 @@ public partial class TrayPanel : UserControl
             return;
 
         // The dialog takes the focus; the panel must stay open behind it.
-        var flyout = window as FlyoutWindow;
-        uint? picked;
-        using (flyout?.Pin())
-            picked = ColorDialog.Pick(new WindowInteropHelper(window).Handle, model.EffectiveColor);
+        var dialog = new HintColorDialog(model.EffectiveColor) { Owner = window };
+        bool? done;
+        using ((window as FlyoutWindow)?.Pin())
+            done = dialog.ShowDialog();
 
         window.Activate();
-        if (picked is { } argb)
-            model.PickColor(argb);
+        if (done == true)
+            model.PickColor(dialog.Picked);
     }
 
     private void OnFollowAccent(object sender, RoutedEventArgs e) => ViewModel?.FollowAccent();

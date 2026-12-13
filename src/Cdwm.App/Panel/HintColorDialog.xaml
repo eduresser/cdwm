@@ -1,0 +1,98 @@
+<ui:FluentWindow x:Class="Cdwm.App.Panel.HintColorDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Active window hint colour"
+                 Width="380"
+                 SizeToContent="Height"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 Topmost="True"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Background="{DynamicResource ApplicationBackgroundBrush}"
+                 Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <StackPanel>
+        <ui:TitleBar Title="Active window hint colour" ShowMinimize="False" ShowMaximize="False" CanMaximize="False" />
+        <StackPanel Margin="20,4,20,20">
+            <!-- Hue across, saturation down; brightness on the bar below (Windows Settings "Custom colour"). -->
+            <Grid x:Name="Spectrum" Height="200" Cursor="Cross" ClipToBounds="True"
+                  MouseLeftButtonDown="OnSpectrumDown" MouseMove="OnSpectrumMove" MouseLeftButtonUp="OnDragEnd">
+                <Border CornerRadius="6">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Offset="0" Color="#FF0000" />
+                            <GradientStop Offset="0.1667" Color="#FFFF00" />
+                            <GradientStop Offset="0.3333" Color="#00FF00" />
+                            <GradientStop Offset="0.5" Color="#00FFFF" />
+                            <GradientStop Offset="0.6667" Color="#0000FF" />
+                            <GradientStop Offset="0.8333" Color="#FF00FF" />
+                            <GradientStop Offset="1" Color="#FF0000" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Border CornerRadius="6">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Offset="0" Color="#00FFFFFF" />
+                            <GradientStop Offset="1" Color="#FFFFFFFF" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Canvas>
+                    <Ellipse x:Name="SpectrumThumb" Width="16" Height="16" Stroke="White" StrokeThickness="2"
+                             IsHitTestVisible="False">
+                        <Ellipse.Effect>
+                            <DropShadowEffect BlurRadius="3" ShadowDepth="0" Opacity="0.8" />
+                        </Ellipse.Effect>
+                    </Ellipse>
+                </Canvas>
+            </Grid>
+
+            <Grid x:Name="Brightness" Height="20" Margin="0,16,0,0" Cursor="Hand" ClipToBounds="False"
+                  MouseLeftButtonDown="OnBrightnessDown" MouseMove="OnBrightnessMove" MouseLeftButtonUp="OnDragEnd">
+                <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Offset="0" Color="Black" />
+                            <GradientStop x:Name="BrightnessTop" Offset="1" Color="Red" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Canvas>
+                    <Ellipse x:Name="BrightnessThumb" Width="20" Height="20" Stroke="White" StrokeThickness="3"
+                             IsHitTestVisible="False">
+                        <Ellipse.Effect>
+                            <DropShadowEffect BlurRadius="3" ShadowDepth="0" Opacity="0.8" />
+                        </Ellipse.Effect>
+                    </Ellipse>
+                </Canvas>
+            </Grid>
+
+            <Grid Margin="0,20,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="Preview" Width="56" Height="36" CornerRadius="4" Margin="0,0,12,0" BorderThickness="1"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                <ui:TextBox x:Name="Hex" Grid.Column="1" PlaceholderText="#RRGGBB" MaxLength="7"
+                            ClearButtonEnabled="False" AutomationProperties.Name="Colour in hexadecimal"
+                            KeyDown="OnHexKeyDown" LostKeyboardFocus="OnHexLostFocus" />
+            </Grid>
+
+            <Grid Margin="0,24,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:Button Content="Done" Appearance="Primary" HorizontalAlignment="Stretch" IsDefault="True"
+                           Click="OnDone" />
+                <ui:Button Grid.Column="2" Content="Cancel" HorizontalAlignment="Stretch" IsCancel="True" />
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>
