@@ -1,4 +1,5 @@
 using Cdwm.Core.Geometry;
+using Cdwm.Core.Input;
 using Cdwm.Core.Manager;
 using Cdwm.Core.Windows;
 using Cdwm.Core.Workspaces;
@@ -213,6 +214,80 @@ public class ManagerRobustnessTests
             Assert.Empty(world.Manager.Tick().OfType<RunDesktopPlan>());
             var drop = world.Handle(new MoveSizeEnded(A.Id));
             Assert.Equal(expected.Ops, Assert.Single(drop.OfType<RunDesktopPlan>()).Plan.Ops);
+        }
+    }
+
+    private static ManagerFixture StackOfAAndCBesideB()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        world.Focus(A);
+        world.Handle(new ActionRequested(new KeyAction(ActionKind.ToggleStacking)));
+        world.Focus(C);
+        world.Handle(new WindowShown(C, Desktop1));
+        Assert.Equal(Ids(A, C), world.Space(Desktop1).Tree.LeafOf(C.Id)!.Stack!.Windows);
+        return world;
+    }
+
+    private static IReadOnlyList<Command> DragBy(ManagerFixture world, WindowSnapshot window, int dx, int dy)
+    {
+        var frame = world.Manager.View.Windows.Get(window.Id)!.Frame;
+        var moved = new Rect(frame.X + dx, frame.Y + dy, frame.Width, frame.Height);
+        world.Handle(new LocationChanged(window.Id, moved));
+        world.Handle(new DragMoved(window.Id, moved.Center));
+        return world.Handle(new MoveSizeEnded(window.Id));
+    }
+
+    [Fact]
+    public void A_drag_right_after_a_tab_tear_off_carries_only_that_tab_and_the_rest_of_the_stack_stays_tiled()
+    {
+        var world = StackOfAAndCBesideB();
+        var tree = world.Space(Desktop1).Tree;
+
+        world.Handle(new TabTearOffRequested(C.Id));
+        world.Time.Advance(TimeSpan.FromMilliseconds(1500));
+        var start = world.Handle(new MoveSizeStarted(C.Id));
+
+        Assert.DoesNotContain(C.Id, Placed(start));
+        Assert.Equal(new Rect(0, 0, 480, 1040), tree.LeafOf(A.Id)!.LastRect);
+        Assert.Equal(Ids(A), tree.LeafOf(A.Id)!.Stack!.Windows);
+
+        var frame = world.Manager.View.Windows.Get(C.Id)!.Frame;
+        world.Handle(new LocationChanged(C.Id, new Rect(frame.X + 40, frame.Y + 30, frame.Width, frame.Height)));
+        Assert.Equal(DragMode.Move, world.Manager.View.DragMode);
+        Assert.Equal(Ids(A), tree.LeafOf(A.Id)!.Stack!.Windows);
+
+        DragBy(world, C, 60, 40);
+
+        Assert.Null(world.Manager.View.DraggedWindow);
+        Assert.Equal(Ids(A), tree.LeafOf(A.Id)!.Stack!.Windows);
+        Assert.False(tree.LeafOf(C.Id)!.IsStack);
+        Assert.Equal(Ids(A, B, C).OrderBy(w => w.Value), tree.Windows.OrderBy(w => w.Value));
+    }
+
+    [Fact]
+    public void A_drag_without_a_tear_off_or_starting_two_seconds_after_it_carries_the_whole_stack()
+    {
+        foreach (var tornAt in new TimeSpan?[] { null, TimeSpan.FromMilliseconds(2100) })
+        {
+            var world = StackOfAAndCBesideB();
+            var tree = world.Space(Desktop1).Tree;
+            if (tornAt is { } delay)
+            {
+                world.Handle(new TabTearOffRequested(C.Id));
+                world.Time.Advance(delay);
+            }
+
+            world.Handle(new MoveSizeStarted(C.Id));
+            var frame = world.Manager.View.Windows.Get(C.Id)!.Frame;
+            world.Handle(new LocationChanged(C.Id, new Rect(frame.X + 40, frame.Y + 30, frame.Width, frame.Height)));
+            Assert.Equal(DragMode.Move, world.Manager.View.DragMode);
+            Assert.Null(tree.LeafOf(A.Id));
+
+            DragBy(world, C, 60, 40);
+
+            Assert.Equal(Ids(A, C), tree.LeafOf(A.Id)!.Stack!.Windows);
+            Assert.Same(tree.LeafOf(A.Id), tree.LeafOf(C.Id));
         }
     }
 }

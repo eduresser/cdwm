@@ -145,6 +145,7 @@ public sealed partial class WindowManager
             case MoveSizeStarted m: OnMoveSizeStarted(m.Window); break;
             case MoveSizeEnded m: OnMoveSizeEnded(m.Window); break;
             case DragMoved d: OnDragMoved(d.Window, d.Cursor); break;
+            case TabTearOffRequested t: _tearOff = (t.Window, _time.GetUtcNow()); break;
             default:
                 _log.Warn(Area, $"Unhandled event {e.GetType().Name}.");
                 break;

@@ -49,6 +49,9 @@ public sealed record MoveSizeEnded(WindowId Window) : CoreEvent;
 
 public sealed record DragMoved(WindowId Window, Point Cursor) : CoreEvent;
 
+// A tab was dragged off its stack's tab bar; the move that follows carries only that window.
+public sealed record TabTearOffRequested(WindowId Window) : CoreEvent;
+
 public sealed record LocationChanged(WindowId Window, Rect VisibleFrame) : CoreEvent;
 
 public sealed record TitleChanged(WindowSnapshot Window, Guid? Desktop) : CoreEvent;

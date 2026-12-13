@@ -13,12 +13,15 @@ public sealed partial class WindowManager
     private const int Shrunk = 48;
     private const int OverlapSlack = 4;
 
+    private static readonly TimeSpan TearOffWindow = TimeSpan.FromSeconds(2);
+
     private readonly Dictionary<WindowId, int> _placedDpi = [];
     private readonly HashSet<WindowId> _firstPlaced = [];
     private readonly Dictionary<WindowId, Rect> _reconcileSeen = [];
     private DragState? _drag;
     private DropResult? _lastDrop;
     private bool _cleanupAfterDrop;
+    private (WindowId Window, DateTimeOffset At)? _tearOff;
 
     internal DragState? Drag => _drag;
 
@@ -118,10 +121,12 @@ public sealed partial class WindowManager
 
     private void OnMoveSizeStarted(WindowId id)
     {
+        var now = _time.GetUtcNow();
+        var torn = _tearOff is { } tearOff && tearOff.Window == id && now - tearOff.At < TearOffWindow;
+        _tearOff = null;
         if (Registry.Get(id) is not { Space: not null } tracked)
             return;
 
-        var now = _time.GetUtcNow();
         if (_drag is { } current)
         {
             if (current.Window == id)
@@ -137,11 +142,28 @@ public sealed partial class WindowManager
             return;
 
         var space = SpaceOf(tracked);
-        Rect? slot = space.TilingEnabled && space.Tree.LeafOf(id) is { } leaf && Monitor(key.MonitorId) is not null
-            ? SlotOf(space, leaf)
-            : null;
+        Rect? slot = null;
+        var detached = false;
+        if (space.TilingEnabled && space.Tree.LeafOf(id) is { } leaf && Monitor(key.MonitorId) is not null)
+        {
+            detached = torn && TearOut(space.Tree, leaf, id);
+            // A torn tab keeps its size while it follows the pointer, so its frame is what tells a move from a resize.
+            slot = detached ? tracked.Frame : SlotOf(space, leaf);
+        }
+
         _drag = new DragState(id, key, slot, now);
         _lastDrop = null;
+        if (detached)
+            Relayout(key);
+    }
+
+    private static bool TearOut(TilingTree tree, Leaf leaf, WindowId window)
+    {
+        if (leaf.Stack is not { Windows.Count: > 1 } stack || !Stacking.RemoveMember(stack, window))
+            return false;
+
+        tree.Replace(leaf, Group.Pair(Axis.Row, leaf, new Leaf(window), leaf.LastRect));
+        return true;
     }
 
     private void OnMoveSizeEnded(WindowId id)

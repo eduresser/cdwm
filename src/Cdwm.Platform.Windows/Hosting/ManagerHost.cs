@@ -138,6 +138,13 @@ public sealed class ManagerHost : IDisposable
     public void StartDrag(WindowId window, Point cursor) =>
         Enqueue(new Action(() => _executor.StartDrag(window, cursor)));
 
+    // Queued ahead of the drag start, so the manager knows the move is a tear-off before Windows reports it.
+    public void TearOffTab(WindowId window, Point cursor)
+    {
+        Enqueue(new TabTearOffRequested(window));
+        StartDrag(window, cursor);
+    }
+
     // Windows stay where they are (nothing is restored or re-placed on the way out).
     public void Dispose()
     {
@@ -459,6 +466,7 @@ public sealed class ManagerHost : IDisposable
         MoveSizeStarted x => x.Window,
         MoveSizeEnded x => x.Window,
         DragMoved x => x.Window,
+        TabTearOffRequested x => x.Window,
         LocationChanged x => x.Window,
         TitleChanged x => x.Window.Id,
         WindowDesktopChanged x => x.Window,
