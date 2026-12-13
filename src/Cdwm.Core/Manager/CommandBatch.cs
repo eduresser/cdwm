@@ -34,6 +34,14 @@ internal sealed class CommandBatch
             _wanted[window] = rect;
     }
 
+    public bool TryTake(WindowId window, out Rect rect)
+    {
+        if (!_wanted.Remove(window, out rect))
+            return false;
+        _order.Remove(window);
+        return true;
+    }
+
     public void RestoreFirst(WindowId window) => _restoreFirst.Add(window);
 
     public bool IsRestoreFirst(WindowId window) => _restoreFirst.Contains(window);

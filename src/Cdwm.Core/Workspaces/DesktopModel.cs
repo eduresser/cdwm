@@ -37,6 +37,9 @@ public sealed record CreateDesktop(int Index) : DesktopOp;
 
 public sealed record MoveWindowToDesktop(WindowId Window, DesktopRef Target) : DesktopOp;
 
+// Applied once the window has left the desktop on screen, so it never changes size where the user can see it.
+public sealed record PlaceWindowOp(WindowId Window, Rect VisibleFrame, bool RestoreFirst = false) : DesktopOp;
+
 public sealed record SwitchDesktop(DesktopRef Target) : DesktopOp;
 
 public sealed record FocusWindow(WindowId Window) : DesktopOp;

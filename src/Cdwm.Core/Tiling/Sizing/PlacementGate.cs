@@ -52,6 +52,14 @@ public sealed class PlacementGate
 
     public Rect? Applied(WindowId window) => _applied.TryGetValue(window, out var rect) ? rect : null;
 
+    // A placement written outside the batch (inside a desktop plan) still counts as the window's applied rect.
+    public void NoteApplied(WindowId window, Rect rect)
+    {
+        _applied[window] = rect;
+        _refused.Remove(window);
+        _pulled.Remove(window);
+    }
+
     public IReadOnlyList<Place> Decide(PlacementBatch batch, Func<WindowId, Rect?> observed)
     {
         var places = new List<Place>();

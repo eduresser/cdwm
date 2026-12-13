@@ -12,8 +12,15 @@ namespace Cdwm.Core.Manager;
 
 public sealed partial class WindowManager
 {
-    // Travel direction of windows CosmicDWM itself sent to another desktop, so they enter from that side.
-    private readonly Dictionary<WindowId, Direction> _arrivals = [];
+    private readonly Dictionary<WindowId, Departure> _departures = [];
+
+    // A window sent to a desktop its plan creates, held in its own space until that desktop's id is known.
+    private sealed class Departure(SpaceKey holding)
+    {
+        public SpaceKey Holding { get; } = holding;
+
+        public Guid? Reported { get; set; }
+    }
 
     private void OnStartup(Startup s)
     {
@@ -148,7 +155,7 @@ public sealed partial class WindowManager
     }
 
     private Guid ResolveDesktop(Guid? desktop) =>
-        desktop is { } id && _layout.Desktops.Any(d => d.Id == id) ? id : CurrentDesktop;
+        desktop is { } id && IsKnownDesktop(id) ? id : CurrentDesktop;
 
     private Space SpaceOf(TrackedWindow tracked) => SpaceFor(tracked.Space!.Value);
 
@@ -198,11 +205,11 @@ public sealed partial class WindowManager
             Relayout(key);
         }
 
+        ForgetDeparture(id);
         Registry.Remove(id);
         _constraints.Remove(id);
         _gate.Remove(id);
         _timers.CancelWindow(id);
-        _arrivals.Remove(id);
         ForgetPlacements(id);
         if (_focused == id)
             _focused = null;
@@ -239,6 +246,13 @@ public sealed partial class WindowManager
         if (Registry.Get(id) is not { Space: { } key } tracked)
             return;
 
+        // The desktop a move created is reported before the layout lists it; the layout resolves it when it does.
+        if (_departures.TryGetValue(id, out var departure) && !IsKnownDesktop(desktop))
+        {
+            departure.Reported = desktop;
+            return;
+        }
+
         var target = ResolveDesktop(desktop);
         if (_drag is { } drag && drag.Window == id)
         {
@@ -249,8 +263,26 @@ public sealed partial class WindowManager
         if (target == key.DesktopId)
             return;
 
-        Direction? from = _arrivals.Remove(id, out var travel) ? travel : null;
-        Relocate(tracked, key with { DesktopId = target }, from);
+        Relocate(tracked, key with { DesktopId = target }, null);
+    }
+
+    private bool IsKnownDesktop(Guid desktop) => _layout.Desktops.Any(d => d.Id == desktop);
+
+    private void ForgetDeparture(WindowId id)
+    {
+        if (!_departures.Remove(id, out var departure))
+            return;
+        _spaces.Remove(departure.Holding);
+        _dirty.Remove(departure.Holding);
+    }
+
+    private void ResolveDepartures()
+    {
+        foreach (var (id, departure) in _departures.ToList())
+        {
+            if (departure.Reported is { } reported && IsKnownDesktop(reported))
+                OnDesktopOfWindow(id, reported);
+        }
     }
 
     // The window keeps its state (floating, minimized, maximized) and is inserted fresh into the new space.
@@ -266,6 +298,7 @@ public sealed partial class WindowManager
         var oldArea = AreaOf(oldKey);
         old.Remove(id);
         Relayout(oldKey);
+        ForgetDeparture(id);
 
         tracked.Space = target;
         var space = SpaceFor(target);
@@ -427,6 +460,7 @@ public sealed partial class WindowManager
                 if (_drag?.Window == id)
                     CancelDrag();
                 SpaceOf(tracked).Remove(id);
+                ForgetDeparture(id);
                 tracked.Space = null;
                 tracked.Denied = true;
                 _gate.Remove(id);
@@ -453,6 +487,7 @@ public sealed partial class WindowManager
         {
             DropVanishedDesktops(layout);
             PruneSavedFlags(layout);
+            ResolveDepartures();
         }
 
         if (CurrentDesktop == previous)
@@ -468,7 +503,8 @@ public sealed partial class WindowManager
     private void DropVanishedDesktops(DesktopLayout layout)
     {
         var alive = layout.Desktops.Select(d => d.Id).ToHashSet();
-        foreach (var key in _spaces.Keys.Where(k => !alive.Contains(k.DesktopId)).ToList())
+        var holding = _departures.Values.Select(d => d.Holding).ToHashSet();
+        foreach (var key in _spaces.Keys.Where(k => !alive.Contains(k.DesktopId) && !holding.Contains(k)).ToList())
         {
             MoveAllWindows(key, key with { DesktopId = CurrentDesktop });
             _spaces.Remove(key);

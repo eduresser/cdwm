@@ -850,6 +850,8 @@ public sealed partial class WindowManager
                 if (focused is null)
                     return;
                 plan = MoveFocusedPlan(action, focused, occupied);
+                if (!plan.IsEmpty)
+                    plan = MoveAhead(focused, plan, ArrivalSide(action.Kind));
                 break;
         }
 
@@ -862,17 +864,78 @@ public sealed partial class WindowManager
         var id = focused.Id;
         var alone = !Registry.All.Any(w => w.Id != id && (w.Space is not null || w.Denied)
             && w.Classification.Disposition != WindowDisposition.Ignore && DesktopOf(w) == CurrentDesktop);
-        var plan = action.Kind switch
+        return action.Kind switch
         {
             ActionKind.MoveToPreviousWorkspace => _policy.MoveWindowPrevious(id, alone, _layout, occupied, _caps),
             ActionKind.MoveToNextWorkspace => _policy.MoveWindowNext(id, alone, _layout, occupied, _caps),
             ActionKind.MoveToWorkspace => _policy.MoveWindowTo(action.Number, id, _layout, occupied, _caps),
             _ => _policy.MoveWindowToLast(id, alone, _layout, occupied, _caps),
         };
+    }
 
-        if (!plan.IsEmpty && action.Kind is ActionKind.MoveToPreviousWorkspace or ActionKind.MoveToNextWorkspace)
-            _arrivals[id] = action.Kind == ActionKind.MoveToNextWorkspace ? Direction.Right : Direction.Left;
-        return plan;
+    private static Direction? ArrivalSide(ActionKind kind) => kind switch
+    {
+        ActionKind.MoveToNextWorkspace => Direction.Right,
+        ActionKind.MoveToPreviousWorkspace => Direction.Left,
+        _ => null,
+    };
+
+    // Both spaces are laid out before the plan runs; the window's own rect is written by the plan once it is off
+    // screen. A desktop the plan creates has no id yet, so the window waits in a holding space until it is reported.
+    private WorkspacePlan MoveAhead(TrackedWindow tracked, WorkspacePlan plan, Direction? from)
+    {
+        var id = tracked.Id;
+        if (plan.Ops.OfType<MoveWindowToDesktop>().FirstOrDefault(m => m.Window == id) is not { } move)
+            return plan;
+
+        var key = tracked.Space!.Value;
+        var created = move.Target is not DesktopRef.Existing;
+        var target = key with { DesktopId = move.Target is DesktopRef.Existing existing ? existing.Id : Guid.NewGuid() };
+        Relocate(tracked, target, from);
+        if (created)
+        {
+            _departures[id] = new Departure(target);
+            _timers.ArmNoLaterThan(new TimerKey(TimerKind.Reconcile), _time.GetUtcNow() + WorkspacePolicy.RequestTimeout);
+        }
+
+        LayOutAway(target);
+        if (!_out.TryTake(id, out var rect) || SpaceFor(target).Tree.LeafOf(id) is null)
+            return plan;
+
+        NotePlacedInPlan(tracked, rect);
+        var place = new PlaceWindowOp(id, rect, _out.IsRestoreFirst(id));
+        var ops = new List<DesktopOp>(plan.Ops.Count + 1);
+        foreach (var op in plan.Ops)
+        {
+            ops.Add(op);
+            if (ReferenceEquals(op, move))
+                ops.Add(place);
+        }
+
+        return new WorkspacePlan(ops);
+    }
+
+    private void LayOutAway(SpaceKey key)
+    {
+        if (!_spaces.TryGetValue(key, out var space) || Monitor(key.MonitorId) is not { } monitor)
+            return;
+
+        _dirty.Remove(key);
+        if (!space.TilingEnabled || space.Tree.Root is null)
+            return;
+
+        ClampAndLayout(space.Tree, monitor);
+        WantSlots(space);
+    }
+
+    private void NotePlacedInPlan(TrackedWindow tracked, Rect rect)
+    {
+        var now = _time.GetUtcNow();
+        NotePlaced(tracked, rect, now);
+        tracked.Frame = rect;
+        _gate.NoteApplied(tracked.Id, rect);
+        _echoes.Expect(tracked.Id, rect, now);
+        _echoes.Land(tracked.Id);
     }
 
     private MonitorInfo? MonitorToward(Direction dir)

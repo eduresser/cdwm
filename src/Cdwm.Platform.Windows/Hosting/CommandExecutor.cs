@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Cdwm.Core.Geometry;
 using Cdwm.Core.Manager;
 using Cdwm.Core.Settings;
+using Cdwm.Core.Workspaces;
 using Cdwm.Platform.Windows.Input;
 using Cdwm.Platform.Windows.Interop;
 using Cdwm.Platform.Windows.VirtualDesktops;
@@ -157,7 +158,7 @@ internal sealed class CommandExecutor
     // The desktop thread runs plans in order; the poller re-reads the layout when the service says it may have changed.
     private void RunPlan(RunDesktopPlan command)
     {
-        _desktops.ExecuteAsync(command.Plan, window => _focuser.Focus(window)).ContinueWith(
+        _desktops.ExecuteAsync(command.Plan, window => _focuser.Focus(window), PlaceInPlan).ContinueWith(
             task =>
             {
                 if (task.IsFaulted)
@@ -168,6 +169,20 @@ internal sealed class CommandExecutor
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+    }
+
+    // Runs on the desktop thread, between moving the window and switching to its desktop: no slide, it is off screen.
+    private void PlaceInPlan(PlaceWindowOp place)
+    {
+        try
+        {
+            _animator.Cancel(place.Window);
+            _placer.Place(place.Window, place.VisibleFrame, place.RestoreFirst);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"placing moved window {place.Window} inside the desktop plan failed", ex);
+        }
     }
 
     private void PostToUi(string what, Action work)

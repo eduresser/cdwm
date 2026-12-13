@@ -99,12 +99,13 @@ public sealed class VirtualDesktopService : IDisposable
     // Reads the layout; null when it cannot be read. Drives the retry, degrade and recover rules.
     public Task<DesktopLayout?> PollAsync() => InvokeAsync(PollCore, null);
 
-    public Task<bool> ExecuteAsync(WorkspacePlan plan, Action<WindowId>? focus = null)
+    public Task<bool> ExecuteAsync(
+        WorkspacePlan plan, Action<WindowId>? focus = null, Action<PlaceWindowOp>? place = null)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.IsEmpty)
             return Task.FromResult(true);
-        return InvokeAsync(() => ExecuteCore(plan, focus), false);
+        return InvokeAsync(() => ExecuteCore(plan, focus, place), false);
     }
 
     public Task<Guid?> GetWindowDesktopIdAsync(WindowId window) => InvokeAsync(() => DesktopOf(window), null);
@@ -262,7 +263,7 @@ public sealed class VirtualDesktopService : IDisposable
         }
     }
 
-    private bool ExecuteCore(WorkspacePlan plan, Action<WindowId>? focus)
+    private bool ExecuteCore(WorkspacePlan plan, Action<WindowId>? focus, Action<PlaceWindowOp>? place)
     {
         try
         {
@@ -274,7 +275,7 @@ public sealed class VirtualDesktopService : IDisposable
             {
                 try
                 {
-                    created = Run(op, created, focus);
+                    created = Run(op, created, focus, place);
                 }
                 catch (Exception ex)
                 {
@@ -293,7 +294,7 @@ public sealed class VirtualDesktopService : IDisposable
         }
     }
 
-    private Guid? Run(DesktopOp op, Guid? created, Action<WindowId>? focus)
+    private Guid? Run(DesktopOp op, Guid? created, Action<WindowId>? focus, Action<PlaceWindowOp>? place)
     {
         switch (op)
         {
@@ -322,6 +323,10 @@ public sealed class VirtualDesktopService : IDisposable
                     Call("switch desktop", b => b.SwitchDesktop(desktop, animated));
                 }
 
+                return created;
+
+            case PlaceWindowOp placeWindow:
+                place?.Invoke(placeWindow);
                 return created;
 
             case FocusWindow focusWindow:

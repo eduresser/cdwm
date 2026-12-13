@@ -129,8 +129,9 @@ public class MovePlannerTests
         Assert.True(placed[left.Id].VisibleFrame.X < placed[right.Id].VisibleFrame.X);
 
         var leaving = move(Direction.Left);
-        Assert.Single(leaving.OfType<RunDesktopPlan>());
-        Assert.Empty(leaving.OfType<PlaceWindow>());
+        var plan = Assert.Single(leaving.OfType<RunDesktopPlan>()).Plan;
+        Assert.Contains(plan.Ops, op => op is Cdwm.Core.Workspaces.MoveWindowToDesktop m && m.Window == left.Id);
+        Assert.Equal(right.Id, Assert.Single(leaving.OfType<PlaceWindow>()).Window);
     }
 
     [Fact]
