@@ -16,10 +16,15 @@ internal sealed class EventTranslator
     private const string Area = "events";
     private static readonly TimeSpan DesktopLookupTimeout = TimeSpan.FromMilliseconds(500);
 
+    // Explorer answers slowly while several windows are being created; a new window waiting for it sits at its
+    // default place, so it is managed on the desktop on screen and corrected when the answer comes.
+    private static readonly TimeSpan NewWindowLookupTimeout = TimeSpan.FromMilliseconds(40);
+
     private readonly WindowSnapshotReader _reader;
     private readonly VirtualDesktopService _desktops;
     private readonly Func<WindowId, bool> _isTracked;
     private readonly Action _foregroundChanged;
+    private readonly Action<CoreEvent> _lateDesktop;
     private readonly ILog _log;
     private readonly Dictionary<WindowId, Shape> _shapes = [];
     private readonly HashSet<(RawEventKind, WindowId)> _seen = [];
@@ -31,12 +36,14 @@ internal sealed class EventTranslator
         VirtualDesktopService desktops,
         Func<WindowId, bool> isTracked,
         Action foregroundChanged,
+        Action<CoreEvent> lateDesktop,
         ILog log)
     {
         _reader = reader;
         _desktops = desktops;
         _isTracked = isTracked;
         _foregroundChanged = foregroundChanged;
+        _lateDesktop = lateDesktop;
         _log = log;
     }
 
@@ -120,7 +127,7 @@ internal sealed class EventTranslator
                 break;
             case RawEventKind.Show:
                 if (ReadTopLevel(window) is { } shown)
-                    output.Add(new WindowShown(shown, DesktopOf(shown)));
+                    output.Add(new WindowShown(shown, DesktopOf(shown, NewWindowLookupTimeout)));
                 break;
             case RawEventKind.Hide:
                 if (_isTracked(window))
@@ -186,15 +193,23 @@ internal sealed class EventTranslator
         return snapshot;
     }
 
-    private Guid? DesktopOf(WindowSnapshot snapshot)
+    private Guid? DesktopOf(WindowSnapshot snapshot) => DesktopOf(snapshot, DesktopLookupTimeout);
+
+    private Guid? DesktopOf(WindowSnapshot snapshot, TimeSpan timeout)
     {
         if (snapshot.IsOwnProcess)
             return null;
         try
         {
             var lookup = _desktops.GetWindowDesktopIdAsync(snapshot.Id);
-            if (lookup.Wait(DesktopLookupTimeout))
+            if (lookup.Wait(timeout))
                 return lookup.Result;
+            if (timeout < DesktopLookupTimeout)
+            {
+                ReportWhenRead(snapshot.Id, lookup);
+                return null;
+            }
+
             _log.Warn(Area, $"desktop of window {snapshot.Id} ({snapshot.ProcessName}, {snapshot.ClassName}) not read in time");
             return null;
         }
@@ -204,6 +219,18 @@ internal sealed class EventTranslator
             return null;
         }
     }
+
+    // Moving it is a no-op for the manager when the answer is the desktop it was already put on.
+    private void ReportWhenRead(WindowId window, Task<Guid?> lookup) =>
+        lookup.ContinueWith(
+            task =>
+            {
+                if (task.IsCompletedSuccessfully && task.Result is { } desktop)
+                    _lateDesktop(new WindowDesktopChanged(window, desktop));
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     // Same test as the classifier's full-screen rule, from the few reads a location change can afford.
     private static Shape ReadShape(nint hwnd, Rect frame)

@@ -83,7 +83,7 @@ public sealed class ManagerHost : IDisposable
         _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
         _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log);
         _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
-        _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, log);
+        _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, Post, log);
         var placer = new WindowPlacer(log);
         _animator = new WindowAnimator(placer, log);
         _executor = new CommandExecutor(
