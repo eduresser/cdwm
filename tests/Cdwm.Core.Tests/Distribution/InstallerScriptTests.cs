@@ -153,7 +153,10 @@ public class InstallerScriptTests
     {
         Assert.Contains("StopCdwm", Body(@"function PrepareToInstall\(var NeedsRestart: Boolean\): String;"));
         var uninstall = Body(@"procedure CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\);");
-        Assert.Matches(@"CurUninstallStep = usUninstall then\s+StopCdwm", uninstall);
+        Assert.Matches(@"CurUninstallStep = usUninstall then\s+begin\s+StopCdwm;\s+RestoreTaskbar;", uninstall);
+
+        var restore = Body(@"procedure RestoreTaskbar;");
+        Assert.Contains(@"Exec(ExpandConstant('{app}\cdwm.exe'), '--restore-taskbar', '', SW_HIDE, ewWaitUntilTerminated", restore);
 
         var stop = Body(@"procedure StopCdwm;");
         var quit = stop.IndexOf("Exec(Exe, '--quit'", StringComparison.Ordinal);

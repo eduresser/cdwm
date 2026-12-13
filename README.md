@@ -79,6 +79,8 @@ next start:
 
 - `tabBar` (default `true`) and `tabBarHeight` (default `28`): the tab bar on stacked windows.
 - `dropPreview` (default `true`): the highlighted drop area while dragging a window.
+- `taskbarAllWorkspaces` (default `true`): while CosmicDWM runs, the taskbar shows the apps of every workspace; your
+  own Windows choice comes back when it quits or is uninstalled. `false` leaves the taskbar as you set it.
 - `launch.terminal`, `launch.browser`, `launch.files`: replace the command started by Super+T, Super+B and Super+F
   (`null` keeps the default).
 

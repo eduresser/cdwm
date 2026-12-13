@@ -11,6 +11,7 @@ using Cdwm.Core.Settings;
 using Cdwm.Core.Windows;
 using Cdwm.Platform.Windows.Hosting;
 using Cdwm.Platform.Windows.Overlays;
+using Cdwm.Platform.Windows.VirtualDesktops;
 using Cdwm.Platform.Windows.Windowing;
 using CoreSettings = Cdwm.Core.Settings.Settings;
 using CoreRect = Cdwm.Core.Geometry.Rect;
@@ -58,6 +59,8 @@ public sealed class Bootstrapper : IManagerUi
     private DispatcherTimer? _titleTimer;
     private OverlayScene? _scene;
     private CoreSettings? _pendingSave;
+    private TaskbarFilterSwitch? _taskbar;
+    private bool? _taskbarWanted;
     private bool _quitting;
     private bool _exited;
 
@@ -76,6 +79,15 @@ public sealed class Bootstrapper : IManagerUi
         try
         {
             var command = ActivationCommand.FromArgs(args);
+
+            // Run by the uninstaller; a running instance restores the option itself when it quits.
+            if (command == ActivationCommand.RestoreTaskbar)
+            {
+                new TaskbarFilterSwitch(_log).Stop();
+                Exit(ExitOk);
+                return;
+            }
+
             _instance = SingleInstance.TryAcquire();
             if (_instance is null)
             {
@@ -159,6 +171,8 @@ public sealed class Bootstrapper : IManagerUi
         ArgumentNullException.ThrowIfNull(settings);
         _pendingSave = settings;
         KeepPanelFlagsInStep(settings);
+        if (!_quitting)
+            ApplyTaskbar(settings.TaskbarAllWorkspaces);
         if (_saveTimer is null)
             return;
 
@@ -172,6 +186,8 @@ public sealed class Bootstrapper : IManagerUi
         {
             _store = new SettingsStore(SettingsPath, PhysicalFileSystem.Instance, _log.WarnTo("settings"));
             var settings = _store.Load();
+            _taskbar = new TaskbarFilterSwitch(_log);
+            ApplyTaskbar(settings.TaskbarAllWorkspaces);
 
             var classifier = new WindowClassifier([], elevated);
             _manager = new WindowManager(ManagerOptions.Default, classifier, TimeProvider.System, _log, settings, elevated);
@@ -216,6 +232,18 @@ public sealed class Bootstrapper : IManagerUi
         {
             Crash(ex);
         }
+    }
+
+    private void ApplyTaskbar(bool wanted)
+    {
+        if (_taskbar is null || _taskbarWanted == wanted)
+            return;
+
+        _taskbarWanted = wanted;
+        if (wanted)
+            _taskbar.Start(true);
+        else
+            _taskbar.Stop();
     }
 
     private void ForwardToRunningInstance(ActivationCommand command)
@@ -401,6 +429,7 @@ public sealed class Bootstrapper : IManagerUi
             if (final is not null)
                 Save(final);
         });
+        _taskbar?.Stop();
         Guard("removing the tray icon", () => _tray?.Dispose());
         Guard("closing the panel", () => _flyout?.Shutdown());
         Guard("stopping accent colour updates", () => _accent?.Dispose());
@@ -441,7 +470,10 @@ public sealed class Bootstrapper : IManagerUi
             e.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
             _log.Error(Area, "unhandled exception; CDWM is going down", e.ExceptionObject as Exception);
+            _taskbar?.Stop();
+        };
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
             _log.Warn(Area, $"unobserved task exception ({e.Exception.InnerException?.GetType().Name})");

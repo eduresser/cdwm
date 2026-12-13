@@ -204,8 +204,22 @@ begin
   Result := '';
 end;
 
+{ A running instance gives the taskbar option back when it quits; this covers a crashed or stopped one. }
+procedure RestoreTaskbar;
+var
+  ResultCode: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\cdwm.exe'), '--restore-taskbar', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Could not run cdwm.exe --restore-taskbar: ' + SysErrorMessage(ResultCode))
+  else if ResultCode <> 0 then
+    Log('cdwm.exe --restore-taskbar exited with code ' + IntToStr(ResultCode));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
     StopCdwm;
+    RestoreTaskbar;
+  end;
 end;

@@ -10,6 +10,7 @@ public class ActivationCommandTests
         Assert.Equal("open", ActivationCommand.FromArgs([]).Line);
         Assert.Equal("quit", ActivationCommand.FromArgs(["--quit"]).Line);
         Assert.Equal("open", ActivationCommand.FromArgs(["--frobnicate"]).Line);
+        Assert.Same(ActivationCommand.RestoreTaskbar, ActivationCommand.FromArgs(["--restore-taskbar"]));
     }
 
     [Theory]
@@ -26,6 +27,7 @@ public class ActivationCommandTests
     [InlineData("")]
     [InlineData("exit")]
     [InlineData("--quit")]
+    [InlineData("restore-taskbar")]
     [InlineData("open please")]
     [InlineData(null)]
     public void Any_other_pipe_message_is_ignored(string? line)

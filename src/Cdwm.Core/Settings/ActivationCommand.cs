@@ -5,7 +5,11 @@ public sealed record ActivationCommand
     public static ActivationCommand Open { get; } = new("open");
     public static ActivationCommand Quit { get; } = new("quit");
 
+    // Command line only, never sent to a running instance: it restores the taskbar option and exits.
+    public static ActivationCommand RestoreTaskbar { get; } = new("restore-taskbar");
+
     public const string QuitArgument = "--quit";
+    public const string RestoreTaskbarArgument = "--restore-taskbar";
 
     private ActivationCommand(string line) => Line = line;
 
@@ -18,8 +22,11 @@ public sealed record ActivationCommand
 
         foreach (var arg in args)
         {
-            if (string.Equals(arg?.Trim(), QuitArgument, StringComparison.OrdinalIgnoreCase))
+            var text = arg?.Trim();
+            if (string.Equals(text, QuitArgument, StringComparison.OrdinalIgnoreCase))
                 return Quit;
+            if (string.Equals(text, RestoreTaskbarArgument, StringComparison.OrdinalIgnoreCase))
+                return RestoreTaskbar;
         }
 
         return Open;
