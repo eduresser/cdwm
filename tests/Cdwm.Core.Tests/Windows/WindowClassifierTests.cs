@@ -89,6 +89,8 @@ public class WindowClassifierTests
         Assert.Equal(WindowDisposition.Ignore, Classify(layered).Disposition);
         Assert.Equal(WindowDisposition.Tile,
             Classify(layered with { ProcessName = "Steam.exe", ClassName = "SDL_app" }).Disposition);
+        Assert.Equal(WindowDisposition.Tile,
+            Classify(layered with { ProcessName = "powershell.exe", ClassName = "ConsoleWindowClass" }).Disposition);
     }
 
     [Fact]

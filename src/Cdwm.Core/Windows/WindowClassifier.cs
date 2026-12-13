@@ -5,6 +5,9 @@ public sealed class WindowClassifier
     // Layered windows are usually invisible overlays; these apps draw real windows that way.
     private static readonly HashSet<string> LayeredAllowList = new(StringComparer.OrdinalIgnoreCase) { "steam.exe" };
 
+    // Windows 10 consoles (cmd, PowerShell) are layered for their opacity setting; the process varies, the class not.
+    private static readonly HashSet<string> LayeredClassAllowList = new(StringComparer.Ordinal) { "ConsoleWindowClass" };
+
     private readonly IReadOnlyList<CompiledRule> _rules;
     private readonly bool _cdwmElevated;
 
@@ -41,7 +44,9 @@ public sealed class WindowClassifier
             return Classification.Ignore(ClassificationReason.MenuLikePopup);
         if (!captioned)
             return Classification.Ignore(ClassificationReason.NoCaption);
-        if (s.ExStyle.HasFlag(WindowExStyles.Layered) && !LayeredAllowList.Contains(s.RuleProcessName))
+        if (s.ExStyle.HasFlag(WindowExStyles.Layered)
+            && !LayeredAllowList.Contains(s.RuleProcessName)
+            && !LayeredClassAllowList.Contains(s.ClassName))
             return Classification.Ignore(ClassificationReason.Layered);
 
         var rule = _rules.FirstOrDefault(r => r.Matches(s))?.Rule;
