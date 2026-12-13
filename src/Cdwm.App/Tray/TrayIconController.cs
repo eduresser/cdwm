@@ -19,6 +19,10 @@ public sealed class TrayIconController : IDisposable
     private const int WM_DISPLAYCHANGE = 0x007E;
     private const int WM_DPICHANGED = 0x02E0;
 
+    // One click on the icon reports both a mouse up and a select, and Enter reports select twice: one gesture,
+    // one toggle, or the panel opens and closes at once.
+    private const long SameGestureMs = 300;
+
     private static readonly Uri MenuSource = new("pack://application:,,,/cdwm;component/Tray/TrayMenu.xaml", UriKind.Absolute);
 
     private readonly bool _elevated;
@@ -32,6 +36,7 @@ public sealed class TrayIconController : IDisposable
     private nint _hicon;
     private (TrayGlyph Glyph, int Size, bool Light)? _rendered;
     private bool _disposed;
+    private long _lastActivationMs = long.MinValue / 2;
 
     public TrayIconController(bool elevated, Action<string>? log = null)
     {
@@ -130,8 +135,8 @@ public sealed class TrayIconController : IDisposable
             MenuActivation = PopupActivationMode.RightClick,
             ContextMenu = CreateMenu(),
         };
-        icon.TrayLeftMouseUp += (_, _) => Raise(TogglePanelRequested, "left click");
-        icon.TrayKeyboardSelect += (_, _) => Raise(TogglePanelRequested, "keyboard select");
+        icon.TrayLeftMouseUp += (_, _) => OnActivated("left click");
+        icon.TrayKeyboardSelect += (_, _) => OnActivated("select");
         return icon;
     }
 
@@ -243,6 +248,16 @@ public sealed class TrayIconController : IDisposable
 
         _glyphs[which] = glyph;
         return glyph;
+    }
+
+    private void OnActivated(string what)
+    {
+        var now = Environment.TickCount64;
+        if (now - _lastActivationMs < SameGestureMs)
+            return;
+
+        _lastActivationMs = now;
+        Raise(TogglePanelRequested, what);
     }
 
     private void Raise(Action? handler, string what)
