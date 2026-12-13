@@ -42,7 +42,8 @@ Source: "logon-task.xml"; Flags: dontcopy
 Name: "{autoprograms}\CosmicDWM"; Filename: "{app}\cdwm.exe"
 
 [Run]
-Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#TaskName}"""; Description: "Launch CosmicDWM"; Flags: postinstall nowait runhidden
+; A tray app starts on its own once installed, like at every logon; there is nothing to show on a finish page.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Run /TN ""{#TaskName}"""; StatusMsg: "Starting CosmicDWM..."; Flags: nowait runhidden
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#TaskName}"" /F"; RunOnceId: "DeleteLogonTask"; Flags: runhidden

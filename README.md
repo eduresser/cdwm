@@ -20,7 +20,7 @@ preview while you drag a window, all styled after Windows 11.
 1. Download `CosmicDWM-Setup-x.y.z.exe` (and its SHA-256) from the GitHub releases page.
 2. Run it and accept the single administrator (UAC) prompt. The installer is not code-signed yet, so Windows
    SmartScreen may warn you first.
-3. Leave "Launch CosmicDWM" checked to start it right away.
+3. CosmicDWM starts on its own when the installation ends; its icon appears in the tray.
 
 The installer puts `cdwm.exe` under `Program Files\CosmicDWM`, adds a Start menu shortcut and registers a scheduled
 task named `CosmicDWM` that starts it **elevated at every logon, without UAC prompts**. Running elevated is what lets
