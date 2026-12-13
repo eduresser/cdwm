@@ -5,6 +5,7 @@
                  xmlns:panel="clr-namespace:Cdwm.App.Panel"
                  Title="CosmicDWM"
                  Width="360"
+                 MinWidth="0"
                  SizeToContent="Height"
                  ResizeMode="NoResize"
                  ShowInTaskbar="False"
