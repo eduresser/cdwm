@@ -32,6 +32,9 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
     private const double UnderlineDip = 2;
     private const double SeparatorHeightDip = 16;
 
+    // Physical pixels: the bar reaches over the system border line along the top of the window below it.
+    private const int NativeBorder = 1;
+
     private readonly ILog _log;
     private readonly HwndSource _source;
     private TabBarPlan? _plan;
@@ -103,7 +106,8 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
 
         _bar = bar;
         _anchor = anchor;
-        IsShown = LayeredOverlayWindow.PlaceBelow(Hwnd, anchor, bar, _log);
+        var covering = new CoreRect(bar.X, bar.Y, bar.Width, bar.Height + NativeBorder);
+        IsShown = LayeredOverlayWindow.PlaceAbove(Hwnd, anchor, covering, _log);
         return IsShown;
     }
 
