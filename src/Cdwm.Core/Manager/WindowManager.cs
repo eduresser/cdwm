@@ -26,6 +26,7 @@ public sealed partial class WindowManager
     private readonly bool _elevated;
     private readonly Dictionary<SpaceKey, Space> _spaces = [];
     private readonly HashSet<SpaceKey> _dirty = [];
+    private readonly HashSet<WindowId> _shownBySwitch = [];
     private readonly ConstraintStore _constraints = new();
     private readonly PlacementGate _gate = new();
     private readonly TimerSchedule _timers = new();
@@ -225,6 +226,7 @@ public sealed partial class WindowManager
                 AddPlace(result, window, rect, now);
         }
 
+        _shownBySwitch.Clear();
         result.AddRange(_out.Commands);
         if (_started)
         {
@@ -260,7 +262,7 @@ public sealed partial class WindowManager
     private bool ShouldAnimate(TrackedWindow tracked)
     {
         if (!_settings.AnimationsOn || _drag is not null || !_firstPlaced.Contains(tracked.Id)
-            || DesktopOf(tracked) != CurrentDesktop)
+            || DesktopOf(tracked) != CurrentDesktop || _shownBySwitch.Contains(tracked.Id))
         {
             return false;
         }

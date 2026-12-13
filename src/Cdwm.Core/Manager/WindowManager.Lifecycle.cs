@@ -493,8 +493,12 @@ public sealed partial class WindowManager
         if (CurrentDesktop == previous)
             return;
 
+        // Windows' own slide is the animation of a switch: the spaces it shows are laid out at once.
         foreach (var key in _dirty.Where(k => k.DesktopId == CurrentDesktop).ToList())
+        {
+            _shownBySwitch.UnionWith(SpaceFor(key).Tree.Windows);
             Relayout(key);
+        }
         Refocus();
         _timers.Arm(new TimerKey(TimerKind.DesktopSettle), _time.GetUtcNow() + _options.DesktopSettle);
     }

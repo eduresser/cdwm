@@ -78,6 +78,21 @@ public class ManagerWorkspaceMoveTests
         Assert.Equal(Ids(C, A).ToHashSet(), world.Space(Desktop2).Tree.Windows.ToHashSet());
     }
 
+    [Fact]
+    public void Windows_waiting_on_the_target_land_at_once_when_the_switch_shows_them()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+        world.Handle(new DesktopsChanged(Layout(0), Caps));
+        world.Focus(A);
+
+        world.Handle(MoveNext);
+        var shown = Places(world.Handle(new DesktopsChanged(Layout(1), Caps)));
+
+        Assert.Equal(Slot(world, Desktop2, C), shown[C.Id].VisibleFrame);
+        Assert.False(shown[C.Id].Animate);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
