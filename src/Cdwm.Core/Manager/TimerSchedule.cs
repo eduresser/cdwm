@@ -11,6 +11,7 @@ public enum TimerKind
     DpiReplace,
     ResizeFollow,
     DragDwell,
+    DesktopSwitch,
 }
 
 // Window is default for timers that are not about one window.

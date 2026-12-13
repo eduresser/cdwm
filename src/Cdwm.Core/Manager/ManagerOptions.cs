@@ -8,7 +8,8 @@ public sealed record ManagerOptions(
     TimeSpan FirstPlacementCheck,
     TimeSpan DpiReplace,
     TimeSpan DesktopSettle,
-    TimeSpan ResizeFollow)
+    TimeSpan ResizeFollow,
+    TimeSpan SwitchOutlineTimeout)
 {
     public static ManagerOptions Default { get; } = new(
         ReconcileInterval: TimeSpan.FromMilliseconds(1500),
@@ -18,7 +19,8 @@ public sealed record ManagerOptions(
         FirstPlacementCheck: TimeSpan.FromMilliseconds(400),
         DpiReplace: TimeSpan.FromMilliseconds(100),
         DesktopSettle: TimeSpan.FromMilliseconds(600),
-        ResizeFollow: TimeSpan.FromMilliseconds(33));
+        ResizeFollow: TimeSpan.FromMilliseconds(33),
+        SwitchOutlineTimeout: TimeSpan.FromMilliseconds(1500));
 
     public void Validate()
     {
@@ -30,6 +32,7 @@ public sealed record ManagerOptions(
         Positive(DpiReplace, nameof(DpiReplace));
         Positive(DesktopSettle, nameof(DesktopSettle));
         Positive(ResizeFollow, nameof(ResizeFollow));
+        Positive(SwitchOutlineTimeout, nameof(SwitchOutlineTimeout));
     }
 
     private static void Positive(TimeSpan value, string name)

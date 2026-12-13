@@ -490,6 +490,12 @@ public sealed partial class WindowManager
             ResolveDepartures();
         }
 
+        if (_switchingFrom is { } from && layout.Current is not null && CurrentDesktop != from)
+        {
+            _switchingFrom = null;
+            _timers.Cancel(new TimerKey(TimerKind.DesktopSwitch));
+        }
+
         if (CurrentDesktop == previous)
             return;
 

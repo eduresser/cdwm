@@ -47,6 +47,7 @@ public sealed partial class WindowManager
     private SwapSession? _swap;
     private WindowId? _swapFocus;
     private SetTrayState? _lastTray;
+    private Guid? _switchingFrom;
 
     public WindowManager(
         ManagerOptions options,
@@ -174,6 +175,9 @@ public sealed partial class WindowManager
                 case TimerKind.ResizeFollow:
                     FlushFollowers();
                     break;
+                case TimerKind.DesktopSwitch:
+                    _switchingFrom = null;
+                    break;
                 case TimerKind.FirstPlacementCheck:
                 case TimerKind.DpiReplace:
                     Replace(key);
@@ -201,7 +205,19 @@ public sealed partial class WindowManager
 
         var plan = _policy.Cleanup(_layout, Occupancy(), _caps);
         if (!plan.IsEmpty)
-            Emit(new RunDesktopPlan(plan));
+            EmitDesktopPlan(plan);
+    }
+
+    // Windows animates a switch for a while before the poller reports it; the outline would linger there with the
+    // old window's shape, so it stays hidden until the new desktop is seen (or the switch evidently did not happen).
+    private void EmitDesktopPlan(WorkspacePlan plan)
+    {
+        Emit(new RunDesktopPlan(plan));
+        if (!plan.Ops.OfType<SwitchDesktop>().Any())
+            return;
+
+        _switchingFrom = CurrentDesktop;
+        _timers.Arm(new TimerKey(TimerKind.DesktopSwitch), _time.GetUtcNow() + _options.SwitchOutlineTimeout);
     }
 
     private IReadOnlySet<Guid> Occupancy() => WorkspaceOccupancy.From(
@@ -427,7 +443,9 @@ public sealed partial class WindowManager
         }
 
         OutlineTarget? swapOrigin = null;
-        if (_swap is { IsActive: true } swap)
+        if (_switchingFrom is not null)
+            selection = null;
+        else if (_swap is { IsActive: true } swap)
         {
             swapOrigin = NodeTarget(swap.MarkedSpace, swap.Marked);
             selection = swap.Target is { } target ? NodeTarget(swap.TargetSpace, target) : swapOrigin;
@@ -859,7 +877,7 @@ public sealed partial class WindowManager
         }
 
         if (!plan.IsEmpty)
-            Emit(new RunDesktopPlan(plan));
+            EmitDesktopPlan(plan);
     }
 
     private WorkspacePlan MoveFocusedPlan(KeyAction action, TrackedWindow focused, IReadOnlySet<Guid> occupied)

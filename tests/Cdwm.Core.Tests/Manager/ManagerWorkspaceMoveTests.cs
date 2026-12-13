@@ -16,6 +16,7 @@ public class ManagerWorkspaceMoveTests
     private static readonly Guid Created = new("44444444-4444-4444-4444-444444444444");
 
     private static readonly ActionRequested MoveNext = new(new KeyAction(ActionKind.MoveToNextWorkspace));
+    private static readonly ActionRequested Next = new(new KeyAction(ActionKind.NextWorkspace));
 
     private static ManagerFixture TwoBesideOneAhead()
     {
@@ -166,5 +167,44 @@ public class ManagerWorkspaceMoveTests
         // Seen first, the switch alone cannot know which window Windows activated, so it refocuses the latest one.
         if (!switchSeenFirst)
             Assert.Empty(commands.OfType<FocusWindowCommand>());
+    }
+
+    [Fact]
+    public void The_outline_hides_with_the_switch_request_and_returns_on_the_new_desktop_once_the_switch_is_seen()
+    {
+        var world = TwoBesideOneAhead();
+
+        var requested = world.Handle(Next);
+
+        Assert.Contains(Assert.Single(requested.OfType<RunDesktopPlan>()).Plan.Ops, op => op is SwitchDesktop);
+        var hidden = (OverlayScene)Assert.Single(requested.OfType<UpdateOverlays>()).Model;
+        Assert.Null(hidden.Selection);
+        Assert.Null(hidden.SwapOrigin);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(300));
+        Assert.Empty(world.Focus(C).OfType<UpdateOverlays>());
+        Assert.Empty(world.Handle(new DesktopsChanged(Layout(0), Caps)).OfType<UpdateOverlays>());
+
+        var switched = world.Handle(new DesktopsChanged(Layout(1), Caps));
+
+        var shown = (OverlayScene)Assert.Single(switched.OfType<UpdateOverlays>()).Model;
+        Assert.Equal(C.Id, shown.Selection?.Anchor);
+        Assert.Equal(Slot(world, Desktop2, C), shown.Selection?.Slot);
+    }
+
+    [Fact]
+    public void Without_an_observed_switch_the_outline_returns_on_the_same_window_after_the_timeout()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(Next);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(1400));
+        Assert.Empty(world.Manager.Tick().OfType<UpdateOverlays>());
+        world.Time.Advance(TimeSpan.FromMilliseconds(100));
+        var back = world.Manager.Tick();
+
+        var scene = (OverlayScene)Assert.Single(back.OfType<UpdateOverlays>()).Model;
+        Assert.Equal(A.Id, scene.Selection?.Anchor);
+        Assert.Equal(Slot(world, Desktop1, A), scene.Selection?.Slot);
     }
 }
