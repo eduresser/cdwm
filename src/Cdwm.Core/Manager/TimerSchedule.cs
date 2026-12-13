@@ -10,6 +10,7 @@ public enum TimerKind
     SlowAppReplace,
     DpiReplace,
     ResizeFollow,
+    DragDwell,
 }
 
 // Window is default for timers that are not about one window.

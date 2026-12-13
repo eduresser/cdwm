@@ -63,6 +63,11 @@ public sealed class ManagerView
 
     public bool IsDirty(SpaceKey key) => _manager.Dirty.Contains(key);
 
+    // The window in a move/size loop, if any.
+    public WindowId? DraggedWindow => _manager.Drag?.Window;
+
+    public DragMode? DragMode => _manager.Drag?.Mode;
+
     public WindowState? StateOf(WindowId window)
     {
         var tracked = _manager.Registry.Get(window);

@@ -106,7 +106,7 @@ public sealed partial class WindowManager
             UnmaximizeOthers(space, id);
             space.Tree.Insert(id, space.Anchor(id), area);
             if (snapshot.IsMaximized)
-                _restoreFirst.Add(id);
+                _out.RestoreFirst(id);
             Relayout(key);
         }
         else
@@ -168,7 +168,7 @@ public sealed partial class WindowManager
 
             space.Unmaximize(other.Id, area);
             if (space.Tree.LeafOf(other.Id) is not null)
-                _restoreFirst.Add(other.Id);
+                _out.RestoreFirst(other.Id);
             else
                 Emit(new SetMaximized(other.Id, false));
             changed = true;
@@ -183,6 +183,9 @@ public sealed partial class WindowManager
         if (Registry.Get(id) is not { } tracked)
             return;
 
+        if (_drag?.Window == id)
+            CancelDrag();
+
         if (tracked.Space is { } key && _spaces.TryGetValue(key, out var space))
         {
             space.Remove(id);
@@ -194,6 +197,7 @@ public sealed partial class WindowManager
         _gate.Remove(id);
         _timers.CancelWindow(id);
         _arrivals.Remove(id);
+        ForgetPlacements(id);
         if (_focused == id)
             _focused = null;
         if (_pendingForeground == id)
@@ -233,6 +237,12 @@ public sealed partial class WindowManager
             return;
 
         var target = ResolveDesktop(desktop);
+        if (_drag is { } drag && drag.Window == id)
+        {
+            drag.MovedToDesktop = target;
+            return;
+        }
+
         if (target == key.DesktopId)
             return;
 
@@ -241,7 +251,7 @@ public sealed partial class WindowManager
     }
 
     // The window keeps its state (floating, minimized, maximized) and is inserted fresh into the new space.
-    private void Relocate(TrackedWindow tracked, SpaceKey target, Direction? from)
+    private void Relocate(TrackedWindow tracked, SpaceKey target, Direction? from, bool keepFrame = false)
     {
         var id = tracked.Id;
         var oldKey = tracked.Space!.Value;
@@ -283,7 +293,7 @@ public sealed partial class WindowManager
 
         space.Floating.Add(id);
         var rect = tracked.Frame;
-        if (target.MonitorId != oldKey.MonitorId && !area.IsEmpty)
+        if (!keepFrame && target.MonitorId != oldKey.MonitorId && !area.IsEmpty)
         {
             rect = rect.Offset(area.X - oldArea.X, area.Y - oldArea.Y);
             Place(id, rect);
@@ -361,8 +371,17 @@ public sealed partial class WindowManager
         if (Registry.Get(snapshot.Id) is not { Space: { } key } tracked)
             return;
 
+        // Snap maximizes as the loop ends, sometimes before the end event arrives.
+        if (_drag?.Window == tracked.Id)
+        {
+            FinishDrag();
+            if (tracked.Space is not { } settled)
+                return;
+            key = settled;
+        }
+
         tracked.Snapshot = snapshot;
-        if (snapshot.IsMinimized)
+        if (snapshot.IsMinimized || OverrideSnap(tracked, snapshot.IsMaximized, snapshot.VisibleFrame))
             return;
 
         var id = tracked.Id;
@@ -391,16 +410,6 @@ public sealed partial class WindowManager
         Relayout(key);
     }
 
-    private void OnLocationChanged(WindowId id, Rect frame)
-    {
-        if (Registry.Get(id) is not { Space: not null } tracked)
-            return;
-
-        tracked.Frame = frame;
-        _gate.NoteObserved(id, frame);
-        SpaceOf(tracked).NoteFloatingMoved(id, frame);
-    }
-
     private void OnPlacementFailed(WindowId id, PlacementError error)
     {
         switch (error)
@@ -411,11 +420,14 @@ public sealed partial class WindowManager
             case PlacementError.AccessDenied when Registry.Get(id) is { Space: { } key } tracked:
                 // UIPI: a higher-integrity window cannot be moved, so it leaves the layout for good.
                 _log.Warn(Area, $"Placement denied for {tracked.Snapshot.ProcessName} ({tracked.Snapshot.ClassName}); window unmanaged.");
+                if (_drag?.Window == id)
+                    CancelDrag();
                 SpaceOf(tracked).Remove(id);
                 tracked.Space = null;
                 tracked.Denied = true;
                 _gate.Remove(id);
                 _timers.CancelWindow(id);
+                ForgetPlacements(id);
                 if (_focused == id)
                     _focused = null;
                 Relayout(key);

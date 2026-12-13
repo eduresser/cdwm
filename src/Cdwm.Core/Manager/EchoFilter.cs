@@ -1,0 +1,41 @@
+using Cdwm.Core.Geometry;
+using Cdwm.Core.Tiling.Sizing;
+
+namespace Cdwm.Core.Manager;
+
+// Windows reports CosmicDWM's own placements back as location changes; those must not read as user moves.
+internal sealed class EchoFilter
+{
+    private readonly TimeSpan _window;
+    private readonly Dictionary<WindowId, List<(Rect Rect, DateTimeOffset Until)>> _expected = [];
+
+    public EchoFilter(TimeSpan window) => _window = window;
+
+    public void Expect(WindowId window, Rect rect, DateTimeOffset now)
+    {
+        if (!_expected.TryGetValue(window, out var list))
+        {
+            list = [];
+            _expected[window] = list;
+        }
+
+        list.Add((rect, now + _window));
+    }
+
+    // A match consumes that placement and every older one: the window has moved past them.
+    public bool IsEcho(WindowId window, Rect observed, DateTimeOffset now)
+    {
+        if (!_expected.TryGetValue(window, out var list))
+            return false;
+
+        list.RemoveAll(e => e.Until < now);
+        var index = list.FindLastIndex(e => PlacementGate.InPlace(observed, e.Rect));
+        if (index >= 0)
+            list.RemoveRange(0, index + 1);
+        if (list.Count == 0)
+            _expected.Remove(window);
+        return index >= 0;
+    }
+
+    public void Remove(WindowId window) => _expected.Remove(window);
+}

@@ -1,0 +1,218 @@
+using Cdwm.Core.Geometry;
+using Cdwm.Core.Manager;
+using Cdwm.Core.Windows;
+using Cdwm.Core.Workspaces;
+using static Cdwm.Core.Tests.Manager.ManagerFixture;
+using CoreSettings = Cdwm.Core.Settings.Settings;
+
+namespace Cdwm.Core.Tests.Manager;
+
+public class ManagerRobustnessTests
+{
+    private static readonly WindowSnapshot A = Window(1);
+    private static readonly WindowSnapshot B = Window(2);
+    private static readonly WindowSnapshot C = Window(3);
+
+    private static readonly Rect LeftHalf = new(0, 0, 960, 1040);
+    private static readonly Rect RightHalf = new(960, 0, 960, 1040);
+
+    private static ManagerFixture ExactWorld() => new(CoreSettings.Defaults with { GapInner = 0, ActiveHint = false });
+
+    private static ReconcileSnapshot Alive(bool buttonDown, params WindowSnapshot[] windows) =>
+        new(windows, windows.ToDictionary(w => w.Id, _ => Desktop1), buttonDown);
+
+    private static IEnumerable<WindowId> Placed(IEnumerable<Command> commands) =>
+        commands.OfType<PlaceWindow>().Select(p => p.Window);
+
+    [Fact]
+    public void A_late_report_of_an_earlier_own_placement_changes_nothing()
+    {
+        var world = ExactWorld();
+        world.Start(A);
+        var reconcileDue = world.Manager.NextDue;
+        Assert.Equal(LeftHalf, Places(world.Handle(new WindowShown(B, Desktop1)))[A.Id].VisibleFrame);
+        world.Time.Advance(TimeSpan.FromMilliseconds(300));
+
+        var late = world.Handle(new LocationChanged(A.Id, new Rect(0, 0, 1920, 1040)));
+        var current = world.Handle(new LocationChanged(A.Id, new Rect(1, 0, 960, 1040)));
+
+        Assert.All(late.Concat(current), c => Assert.IsType<UpdateOverlays>(c));
+        Assert.Equal(reconcileDue, world.Manager.NextDue);
+        Assert.Equal(Ids(A, B), world.Space(Desktop1).Tree.Windows);
+    }
+
+    [Fact]
+    public void Reconcile_is_requested_every_one_and_a_half_seconds_and_within_120_ms_of_a_drift()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        var start = world.Time.Now;
+        Assert.Equal(start.AddMilliseconds(1500), world.Manager.NextDue);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(1500));
+        Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
+        Assert.Equal(start.AddMilliseconds(3000), world.Manager.NextDue);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(200));
+        Assert.Empty(world.Handle(new LocationChanged(A.Id, new Rect(300, 200, 700, 500))));
+        var drifted = world.Time.Now;
+        Assert.Equal(drifted.AddMilliseconds(120), world.Manager.NextDue);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(120));
+        Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
+        Assert.Equal(world.Time.Now.AddMilliseconds(1500), world.Manager.NextDue);
+    }
+
+    [Fact]
+    public void A_reconcile_removes_dead_windows_without_a_hole_and_tiles_unknown_ones()
+    {
+        var world = ExactWorld();
+        world.Start(A, B, C);
+        var d = Window(4);
+
+        var commands = world.Handle(Alive(false, A, C, d));
+
+        Assert.False(world.Manager.IsTracked(B.Id));
+        var tree = world.Space(Desktop1).Tree;
+        Assert.Equal(Ids(A, C, d).OrderBy(w => w.Value), tree.Windows.OrderBy(w => w.Value));
+        var slots = tree.Root!.Leaves().Select(l => l.LastRect).ToList();
+        Assert.Equal(1920L * 1040, slots.Sum(r => (long)r.Width * r.Height));
+        Assert.All(slots, r => Assert.True(Primary.WorkArea.Contains(r), $"{r}"));
+        Assert.Equal([A.Id, C.Id, d.Id], Places(commands).Keys.OrderBy(w => w.Value));
+    }
+
+    [Fact]
+    public void A_collapsing_tree_places_each_window_once_and_skips_windows_already_in_place()
+    {
+        var world = ExactWorld();
+        world.Start(A, B, C);
+        Assert.Equal(new Rect(960, 0, 960, 520), world.Space(Desktop1).Tree.LeafOf(B.Id)!.LastRect);
+        world.Handle(new LocationChanged(A.Id, new Rect(0, 0, 961, 1040)));
+
+        var commands = world.Handle(new WindowDestroyed(C.Id));
+
+        var place = Assert.Single(Places(commands).Values);
+        Assert.Equal(new PlaceWindow(B.Id, RightHalf, false), place);
+    }
+
+    [Fact]
+    public void A_drag_whose_end_was_lost_is_finished_by_a_reconcile_once_the_button_is_up_for_a_second()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        var moved = new Rect(100, 80, 960, 1040);
+        world.Handle(new MoveSizeStarted(A.Id));
+        world.Handle(new LocationChanged(A.Id, moved));
+        var dragged = Window(1, moved);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.Empty(Placed(world.Handle(Alive(false, dragged, Window(2, RightHalf)))));
+        Assert.Equal(A.Id, world.Manager.View.DraggedWindow);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(600));
+        var commands = world.Handle(Alive(false, dragged, Window(2, RightHalf)));
+
+        Assert.Null(world.Manager.View.DraggedWindow);
+        Assert.Equal(LeftHalf, Places(commands)[A.Id].VisibleFrame);
+        var next = world.Handle(new WindowShown(C, Desktop1));
+        Assert.Contains(C.Id, Placed(next));
+    }
+
+    [Fact]
+    public void A_held_button_keeps_a_quiet_drag_alive()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        world.Handle(new MoveSizeStarted(A.Id));
+
+        world.Time.Advance(TimeSpan.FromSeconds(3));
+        world.Handle(Alive(true, A, B));
+
+        Assert.Equal(A.Id, world.Manager.View.DraggedWindow);
+    }
+
+    [Fact]
+    public void A_second_drag_end_is_ignored_and_a_new_drag_start_finishes_the_one_in_progress()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        var moved = new Rect(100, 80, 960, 1040);
+        world.Handle(new MoveSizeStarted(A.Id));
+        world.Handle(new LocationChanged(A.Id, moved));
+
+        Assert.Equal(LeftHalf, Places(world.Handle(new MoveSizeEnded(A.Id)))[A.Id].VisibleFrame);
+        Assert.Empty(world.Handle(new MoveSizeEnded(A.Id)));
+
+        world.Handle(new MoveSizeStarted(A.Id));
+        world.Handle(new LocationChanged(A.Id, moved));
+        var handover = world.Handle(new MoveSizeStarted(B.Id));
+
+        Assert.Equal(LeftHalf, Places(handover)[A.Id].VisibleFrame);
+        Assert.Equal(B.Id, world.Manager.View.DraggedWindow);
+        Assert.Equal(Ids(A, B), world.Space(Desktop1).Tree.Windows);
+    }
+
+    [Fact]
+    public void Neighbours_follow_a_mouse_resize_at_most_every_33_ms_and_the_dragged_window_is_placed_only_on_release()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        var during = new List<Command>();
+        world.Handle(new MoveSizeStarted(A.Id));
+
+        var first = world.Handle(new LocationChanged(A.Id, new Rect(0, 0, 1060, 1040)));
+        Assert.Equal(new PlaceWindow(B.Id, new Rect(1060, 0, 860, 1040), false), Assert.Single(first.OfType<PlaceWindow>()));
+        during.AddRange(first);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.Empty(Placed(world.Handle(new LocationChanged(A.Id, new Rect(0, 0, 1260, 1040)))));
+        Assert.Equal(world.Time.Now.AddMilliseconds(23), world.Manager.NextDue);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(23));
+        var follow = world.Manager.Tick();
+        Assert.Equal(new PlaceWindow(B.Id, new Rect(1260, 0, 660, 1040), false), Assert.Single(follow.OfType<PlaceWindow>()));
+        during.AddRange(follow);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(7));
+        during.AddRange(world.Handle(new LocationChanged(A.Id, new Rect(0, 0, 1660, 1040))));
+        world.Time.Advance(TimeSpan.FromMilliseconds(10));
+        Assert.DoesNotContain(A.Id, Placed(during));
+        Assert.Equal(2, Placed(during).Count());
+
+        var release = Places(world.Handle(new MoveSizeEnded(A.Id)));
+
+        Assert.Equal(2, release.Count);
+        Assert.Equal(new Rect(0, 0, 1560, 1040), release[A.Id].VisibleFrame);
+        Assert.Equal(new Rect(1560, 0, 360, 1040), release[B.Id].VisibleFrame);
+        Assert.Empty(world.Manager.Tick().OfType<PlaceWindow>());
+    }
+
+    [Fact]
+    public void Empty_desktops_are_removed_after_the_switch_settles_but_kept_until_the_drop_of_a_drag()
+    {
+        foreach (var dragging in new[] { false, true })
+        {
+            var world = ExactWorld();
+            world.Start([A], foreground: A.Id, desktopOf: new Dictionary<WindowId, Guid> { [A.Id] = Desktop2 });
+            world.Handle(new DesktopsChanged(Layout(1), Caps));
+            if (dragging)
+                world.Handle(new MoveSizeStarted(A.Id));
+
+            world.Time.Advance(TimeSpan.FromMilliseconds(700));
+            var settled = world.Manager.Tick();
+
+            var expected = new WorkspacePlan([new RemoveDesktop(Desktop3, Desktop2), new RemoveDesktop(Desktop1, Desktop2)]);
+            if (!dragging)
+            {
+                Assert.Equal(expected.Ops, Assert.Single(settled.OfType<RunDesktopPlan>()).Plan.Ops);
+                continue;
+            }
+
+            Assert.Empty(settled.OfType<RunDesktopPlan>());
+            world.Time.Advance(TimeSpan.FromSeconds(2));
+            Assert.Empty(world.Manager.Tick().OfType<RunDesktopPlan>());
+            var drop = world.Handle(new MoveSizeEnded(A.Id));
+            Assert.Equal(expected.Ops, Assert.Single(drop.OfType<RunDesktopPlan>()).Plan.Ops);
+        }
+    }
+}

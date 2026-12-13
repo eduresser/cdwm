@@ -28,9 +28,9 @@ public sealed partial class WindowManager
     private readonly PlacementGate _gate = new();
     private readonly TimerSchedule _timers = new();
     private readonly WorkspacePolicy _policy;
-    private readonly List<Command> _commands = [];
-    private readonly HashSet<WindowId> _restoreFirst = [];
-    private PlacementBatch _batch = new();
+    private readonly CommandBatch _out = new();
+    private readonly EchoFilter _echoes;
+    private readonly HashSet<SpaceKey> _infeasible = [];
     private CoreSettings _settings;
     private DesktopLayout _layout = new([], -1);
     private DesktopCapabilities _caps = DesktopCapabilities.Unavailable("Virtual desktops not read yet.");
@@ -67,6 +67,7 @@ public sealed partial class WindowManager
         _elevated = elevated;
         _settings = SettingsRules.Normalize(settings ?? CoreSettings.Defaults);
         _policy = new WorkspacePolicy(time, options.DesktopSettle);
+        _echoes = new EchoFilter(options.EchoWindow);
         View = new ManagerView(this);
     }
 
@@ -104,9 +105,7 @@ public sealed partial class WindowManager
 
     private IReadOnlyList<Command> Run(string what, Action body)
     {
-        _commands.Clear();
-        _restoreFirst.Clear();
-        _batch = new PlacementBatch();
+        _out.Reset();
         try
         {
             body();
@@ -142,8 +141,10 @@ public sealed partial class WindowManager
             case TilingToggleRequested: ToggleTiling(); break;
             case SettingsChanged s: OnSettingsChanged(s.Settings); break;
             case PlacementFailed p: OnPlacementFailed(p.Window, p.Error); break;
-            case ReconcileSnapshot or MoveSizeStarted or MoveSizeEnded or DragMoved:
-                break;
+            case ReconcileSnapshot r: OnReconcile(r); break;
+            case MoveSizeStarted m: OnMoveSizeStarted(m.Window); break;
+            case MoveSizeEnded m: OnMoveSizeEnded(m.Window); break;
+            case DragMoved d: OnDragMoved(d.Window, d.Cursor); break;
             default:
                 _log.Warn(Area, $"Unhandled event {e.GetType().Name}.");
                 break;
@@ -163,6 +164,16 @@ public sealed partial class WindowManager
                 case TimerKind.DesktopSettle:
                     CleanUpDesktops();
                     break;
+                case TimerKind.DragDwell:
+                    TickDrag();
+                    break;
+                case TimerKind.ResizeFollow:
+                    FlushFollowers();
+                    break;
+                case TimerKind.SlowAppReplace:
+                case TimerKind.DpiReplace:
+                    Replace(key);
+                    break;
             }
         }
     }
@@ -172,6 +183,12 @@ public sealed partial class WindowManager
 
     private void CleanUpDesktops()
     {
+        if (_drag is not null)
+        {
+            _cleanupAfterDrop = true;
+            return;
+        }
+
         if (!_policy.IsSettled)
         {
             _timers.Arm(new TimerKey(TimerKind.DesktopSettle), _time.GetUtcNow() + _options.DesktopSettle);
@@ -192,17 +209,20 @@ public sealed partial class WindowManager
 
     private IReadOnlyList<Command> Finish()
     {
-        var places = _gate.Decide(_batch, w => _restoreFirst.Contains(w) ? null : Registry.Get(w)?.Frame);
-        var result = new List<Command>(places.Count + _commands.Count + 2);
+        var now = _time.GetUtcNow();
+        var batch = _out.ToPlacements(w => _drag?.Window == w);
+        var places = _gate.Decide(batch, w => _out.IsRestoreFirst(w) ? null : Registry.Get(w)?.Frame);
+        var result = new List<Command>(places.Count + _out.Commands.Count + 2);
         foreach (var place in places)
+            AddPlace(result, place.Window, place.Rect, now);
+
+        foreach (var (window, rect) in _out.Forced)
         {
-            if (Registry.Get(place.Window) is not { Unmanaged: false } tracked)
-                continue;
-            result.Add(PlaceWindow.From(place, _restoreFirst.Contains(place.Window)));
-            tracked.Frame = place.Rect;
+            if (_drag?.Window != window && !result.OfType<PlaceWindow>().Any(p => p.Window == window))
+                AddPlace(result, window, rect, now);
         }
 
-        result.AddRange(_commands);
+        result.AddRange(_out.Commands);
         if (_started)
         {
             AddIfChanged(result, Tray(), ref _lastTray);
@@ -217,6 +237,18 @@ public sealed partial class WindowManager
         return result;
     }
 
+    private void AddPlace(List<Command> result, WindowId window, Rect rect, DateTimeOffset now)
+    {
+        if (Registry.Get(window) is not { Unmanaged: false } tracked)
+            return;
+
+        var restoreFirst = _out.IsRestoreFirst(window);
+        result.Add(new PlaceWindow(window, rect, restoreFirst));
+        NotePlaced(tracked, rect, now);
+        tracked.Frame = rect;
+        _echoes.Expect(window, rect, now);
+    }
+
     private static void AddIfChanged<T>(List<Command> result, T command, ref T? last) where T : Command
     {
         if (command.Equals(last))
@@ -225,7 +257,7 @@ public sealed partial class WindowManager
         result.Add(command);
     }
 
-    private void Emit(Command command) => _commands.Add(command);
+    private void Emit(Command command) => _out.Emit(command);
 
     private SetTrayState Tray()
     {
@@ -309,17 +341,37 @@ public sealed partial class WindowManager
         if (!space.TilingEnabled || space.Tree.Root is null)
             return;
 
-        var area = monitor.WorkArea;
-        var scale = ScaleOf(monitor);
+        ClampAndLayout(space.Tree, monitor);
+        WantSlots(space);
+        if (_drag is { Move.IsActive: true } drag && drag.Space == key)
+            ApplyDragUpdate(drag, drag.Move.TreeChanged());
+    }
+
+    private void ClampAndLayout(TilingTree tree, MonitorInfo monitor)
+    {
         var gaps = CurrentGaps;
-        Clamp.Run(space.Tree, area, gaps, _constraints, TabBarPixels(scale));
-        foreach (var (leaf, rect) in space.Tree.Layout(area, gaps))
+        var result = Clamp.Run(tree, monitor.WorkArea, gaps, _constraints, TabBarPixels(ScaleOf(monitor)));
+        if (result.Infeasible)
+            _infeasible.Add(tree.Key);
+        else
+            _infeasible.Remove(tree.Key);
+        tree.Layout(monitor.WorkArea, gaps);
+    }
+
+    // Every window of the space at the slot its last layout gave it.
+    private void WantSlots(Space space)
+    {
+        foreach (var leaf in space.Tree.Root?.Leaves() ?? [])
         {
-            var target = leaf.IsStack ? TabBarLayout.MemberRect(rect, _settings.TabBar, _settings.TabBarHeight, scale) : rect;
             foreach (var window in leaf.Windows)
-                _batch.Want(window, target);
+                _out.Want(window, SlotOf(space, leaf));
         }
     }
+
+    private Rect SlotOf(Space space, Leaf leaf) =>
+        leaf.IsStack
+            ? TabBarLayout.MemberRect(leaf.LastRect, _settings.TabBar, _settings.TabBarHeight, ScaleOf(Monitor(space.Key.MonitorId)))
+            : leaf.LastRect;
 
     private void RelayoutVisible()
     {
@@ -334,9 +386,9 @@ public sealed partial class WindowManager
 
     private void Place(WindowId window, Rect rect, bool restoreFirst = false)
     {
-        _batch.Want(window, rect);
+        _out.Want(window, rect);
         if (restoreFirst)
-            _restoreFirst.Add(window);
+            _out.RestoreFirst(window);
     }
 
     private OverlayScene Scene()
@@ -375,7 +427,8 @@ public sealed partial class WindowManager
         }
 
         return new OverlayScene(
-            _settings.Outline, scale, selection, swapOrigin, false, _settings.TabBar, _settings.TabBarHeight, stacks, null);
+            _settings.Outline, scale, selection, swapOrigin, _drag is not null, _settings.TabBar, _settings.TabBarHeight,
+            stacks, _drag?.Preview);
     }
 
     private OutlineTarget? TargetOf(TrackedWindow tracked, Space space)
@@ -575,7 +628,7 @@ public sealed partial class WindowManager
         if (space.Tree.LeafOf(id) is null)
             return false;
 
-        _restoreFirst.Add(id);
+        _out.RestoreFirst(id);
         Relayout(space.Key);
         return true;
     }
@@ -752,7 +805,7 @@ public sealed partial class WindowManager
                     break;
                 case FloatingToggle.Tiled:
                     if (wasMaximized)
-                        _restoreFirst.Add(id);
+                        _out.RestoreFirst(id);
                     UnmaximizeOthers(space, id);
                     Relayout(space.Key);
                     break;
