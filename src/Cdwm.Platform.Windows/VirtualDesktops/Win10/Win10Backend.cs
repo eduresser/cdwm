@@ -8,6 +8,7 @@ namespace Cdwm.Platform.Windows.VirtualDesktops.Win10;
 internal sealed class Win10Backend : IVirtualDesktopBackend
 {
     private const int E_FAIL = unchecked((int)0x80004005);
+    private const int ElementNotFound = unchecked((int)0x8002802B);
 
     private static readonly Guid ImmersiveShell = new(Win10Ids.CLSID_ImmersiveShell);
     private static readonly Guid ManagerInternalService = new(Win10Ids.CLSID_VirtualDesktopManagerInternal);
@@ -171,10 +172,18 @@ internal sealed class Win10Backend : IVirtualDesktopBackend
         }
     }
 
+    // Windows that were never shown (helpers, tool windows) belong to no desktop and fail with "element not found".
     public Guid? GetWindowDesktopId(nint hwnd)
     {
-        var id = Manager.GetWindowDesktopId(hwnd);
-        return id == Guid.Empty ? null : id;
+        try
+        {
+            var id = Manager.GetWindowDesktopId(hwnd);
+            return id == Guid.Empty ? null : id;
+        }
+        catch (COMException ex) when (ex.HResult == ElementNotFound)
+        {
+            return null;
+        }
     }
 
     public void Dispose() => Release();
