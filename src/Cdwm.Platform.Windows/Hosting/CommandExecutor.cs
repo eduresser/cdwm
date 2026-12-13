@@ -85,19 +85,6 @@ internal sealed class CommandExecutor
 
     // The pointer is still down on the tab bar: the window's own move loop takes over and follows it, so the
     // drag is an ordinary title-bar drag for Windows and for the manager.
-    public void StartDrag(WindowId window, Point cursor)
-    {
-        var hwnd = (nint)window.Value;
-        if (!Native.IsWindow(hwnd))
-            return;
-
-        _focuser.Focus(window);
-        var position = (nint)(((cursor.Y & 0xFFFF) << 16) | (cursor.X & 0xFFFF));
-        if (!Native.PostMessageW(hwnd, Native.WM_SYSCOMMAND, Native.SC_MOVE | Native.HTCAPTION, position)
-            && Native.IsWindow(hwnd))
-            _log.Warn(Area, $"drag start refused by {_describe(window)} (error {Marshal.GetLastPInvokeError()})");
-    }
-
     public void HideOverlays() => PostToUi("hiding overlays", _ui.HideOverlays);
 
     private bool ExecuteOne(Command command, List<CoreEvent> followUps)

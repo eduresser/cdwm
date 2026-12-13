@@ -19,6 +19,10 @@ public sealed class ManagerHost : IDisposable
     private static readonly TimeSpan DisplaySettle = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan FollowInterval = TimeSpan.FromMilliseconds(8);
+
+    // Lets the location events of the last step reach the queue before the end of the move does.
+    private static readonly TimeSpan FollowSettle = TimeSpan.FromMilliseconds(40);
 
     // Bug reports: every event and the commands it produced, without titles.
     private static readonly bool Trace = Environment.GetEnvironmentVariable("CDWM_TRACE") == "1";
@@ -48,6 +52,7 @@ public sealed class ManagerHost : IDisposable
     private Thread? _owner;
     private Task? _bridge;
     private bool _started;
+    private int _following;
     private volatile bool _stopping;
     private DateTimeOffset? _monitorsDue;
 
@@ -137,9 +142,24 @@ public sealed class ManagerHost : IDisposable
 
     public void CloseWindow(WindowId window) => Enqueue(new Action(() => _executor.Close(window)));
 
-    // Tab tear-off and stack-handle drags: the capture is already released, the pointer is still down.
-    public void StartDrag(WindowId window, Point cursor) =>
-        Enqueue(new Action(() => _executor.StartDrag(window, cursor)));
+    // Tab tear-off and stack-handle drags; the pointer is still down. Windows ignores a move started on a window whose
+    // own thread never saw the button go down, so CDWM moves the window itself until the button is released and
+    // reports it as a native move.
+    public void StartDrag(WindowId window, Point cursor)
+    {
+        if (_stopping || Interlocked.Exchange(ref _following, 1) == 1)
+            return;
+
+        try
+        {
+            new Thread(() => FollowPointer(window, cursor)) { IsBackground = true, Name = "cdwm-pointer-drag" }.Start();
+        }
+        catch (Exception ex)
+        {
+            Volatile.Write(ref _following, 0);
+            _log.Error(Area, "starting a pointer drag failed", ex);
+        }
+    }
 
     // Queued ahead of the drag start, so the manager knows the move is a tear-off before Windows reports it.
     public void TearOffTab(WindowId window, Point cursor)
@@ -438,6 +458,53 @@ public sealed class ManagerHost : IDisposable
                     _translator.Remember(snapshot);
                 break;
         }
+    }
+
+    private void FollowPointer(WindowId window, Point grab)
+    {
+        var hwnd = (nint)window.Value;
+        var started = false;
+        try
+        {
+            if (!Native.IsWindow(hwnd) || !Native.GetWindowRect(hwnd, out var origin))
+                return;
+
+            Enqueue(new Action(() => _executor.Activate(window)));
+            RaiseRaw(RawEventKind.MoveSizeStart, window);
+            started = true;
+
+            var last = grab;
+            while (!_stopping && LeftButtonDown() && Native.IsWindow(hwnd))
+            {
+                if (Native.GetCursorPos(out var cursor) && cursor.ToPoint() != last)
+                {
+                    last = cursor.ToPoint();
+                    Native.SetWindowPos(hwnd, 0, origin.Left + last.X - grab.X, origin.Top + last.Y - grab.Y, 0, 0,
+                        Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER |
+                        Native.SWP_ASYNCWINDOWPOS);
+                }
+
+                Thread.Sleep(FollowInterval);
+            }
+
+            Thread.Sleep(FollowSettle);
+        }
+        catch (Exception ex)
+        {
+            _log.Error(Area, $"following the pointer with window {window} failed", ex);
+        }
+        finally
+        {
+            if (started)
+                RaiseRaw(RawEventKind.MoveSizeEnd, window);
+            Volatile.Write(ref _following, 0);
+        }
+    }
+
+    private void RaiseRaw(RawEventKind kind, WindowId window)
+    {
+        _raw.Enqueue(new RawEvent(kind, window, Environment.TickCount64));
+        Wake();
     }
 
     private static bool LeftButtonDown()
