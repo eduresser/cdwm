@@ -29,9 +29,22 @@ internal sealed class HookWatchdog
 
     public void NoteHook(uint vk, long nowMs)
     {
-        if (vk < KeyCount)
-            _lastHookMs[vk] = nowMs;
+        if (vk >= KeyCount)
+            return;
+
+        _lastHookMs[vk] = nowMs;
+        // The hook reports left/right modifiers, raw input the generic one.
+        if (Generic(vk) is { } generic)
+            _lastHookMs[generic] = nowMs;
     }
+
+    private static uint? Generic(uint vk) => vk switch
+    {
+        0xA0 or 0xA1 => 0x10,
+        0xA2 or 0xA3 => 0x11,
+        0xA4 or 0xA5 => 0x12,
+        _ => null,
+    };
 
     public void NoteRawKeyDown(ushort vk, long nowMs)
     {
