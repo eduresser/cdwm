@@ -38,9 +38,11 @@ public sealed class Bootstrapper : IManagerUi
 
     private readonly Application _app;
     private readonly FileLog _log;
-    private readonly OsFamily _os = Environment.OSVersion.Version.Build >= Windows11FirstBuild
-        ? OsFamily.Windows11
-        : OsFamily.Windows10;
+    // The overlays only care whether Windows rounds window corners: Windows 11 on a basic display driver does not.
+    private readonly OsFamily _os =
+        Environment.OSVersion.Version.Build >= Windows11FirstBuild && CornerRounding.SystemRoundsWindows()
+            ? OsFamily.Windows11
+            : OsFamily.Windows10;
 
     private SingleInstance? _instance;
     private SettingsStore? _store;
