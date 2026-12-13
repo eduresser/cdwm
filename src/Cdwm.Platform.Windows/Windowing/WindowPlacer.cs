@@ -35,6 +35,18 @@ public sealed class WindowPlacer
             if (restoreFirst && (Native.IsZoomed(hwnd) || Native.IsIconic(hwnd)))
                 return RestoreTo(hwnd, window, outer);
 
+            if (MovesLeadingEdge(hwnd, outer, out var current))
+            {
+                // A window whose left or top edge moves while it resizes reads it as a drag of that edge: consoles
+                // then keep the far side of their text in view and, once they rewrap, show an empty viewport. Sized
+                // in place first and moved after, it is an ordinary resize followed by a move.
+                if (!Native.SetWindowPos(hwnd, 0, current.Left, current.Top, outer.Width, outer.Height, PlaceFlags))
+                    return Failure(hwnd, window, "placement");
+                if (Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, 0, 0, PlaceFlags | Native.SWP_NOSIZE))
+                    return null;
+                return Failure(hwnd, window, "placement");
+            }
+
             if (Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, outer.Width, outer.Height, PlaceFlags))
                 return null;
             return Failure(hwnd, window, "placement");
@@ -95,6 +107,14 @@ public sealed class WindowPlacer
     {
         var outer = shadow.AddTo(visibleFrame);
         return Native.SetWindowPos(hwnd, 0, outer.X, outer.Y, outer.Width, outer.Height, PlaceFlags);
+    }
+
+    private static bool MovesLeadingEdge(nint hwnd, Rect outer, out Native.RECT current)
+    {
+        if (!Native.GetWindowRect(hwnd, out current))
+            return false;
+        var resized = current.Right - current.Left != outer.Width || current.Bottom - current.Top != outer.Height;
+        return resized && (current.Left != outer.X || current.Top != outer.Y);
     }
 
     // A window whose frame cannot be read is placed without border compensation rather than not at all.
