@@ -1,0 +1,648 @@
+using Cdwm.Core.Geometry;
+using Cdwm.Core.Input;
+using Cdwm.Core.Overlays;
+using Cdwm.Core.Settings;
+using Cdwm.Core.Tiling;
+using Cdwm.Core.Tiling.Navigation;
+using Cdwm.Core.Tiling.Sizing;
+using Cdwm.Core.Windows;
+using Cdwm.Core.Workspaces;
+using CoreSettings = Cdwm.Core.Settings.Settings;
+
+namespace Cdwm.Core.Manager;
+
+// Single-threaded by contract: one owner thread calls Handle and Tick.
+public sealed partial class WindowManager
+{
+    private const string Area = "manager";
+
+    private readonly ManagerOptions _options;
+    private readonly WindowClassifier _classifier;
+    private readonly FocusFilter _focusFilter;
+    private readonly TimeProvider _time;
+    private readonly ILog _log;
+    private readonly bool _elevated;
+    private readonly Dictionary<SpaceKey, Space> _spaces = [];
+    private readonly HashSet<SpaceKey> _dirty = [];
+    private readonly ConstraintStore _constraints = new();
+    private readonly PlacementGate _gate = new();
+    private readonly TimerSchedule _timers = new();
+    private readonly WorkspacePolicy _policy;
+    private readonly List<Command> _commands = [];
+    private readonly HashSet<WindowId> _restoreFirst = [];
+    private PlacementBatch _batch = new();
+    private CoreSettings _settings;
+    private DesktopLayout _layout = new([], -1);
+    private DesktopCapabilities _caps = DesktopCapabilities.Unavailable("Virtual desktops not read yet.");
+    private IReadOnlyList<MonitorInfo> _monitors = [];
+    private WindowId? _focused;
+    private WindowId? _pendingForeground;
+    private WindowId? _foreground;
+    private long _focusStamp;
+    private bool _started;
+    private OverlayScene? _lastScene;
+    private SetTrayState? _lastTray;
+
+    public WindowManager(
+        ManagerOptions options,
+        WindowClassifier classifier,
+        TimeProvider time,
+        ILog log,
+        CoreSettings? settings = null,
+        bool elevated = true)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(classifier);
+        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(log);
+        options.Validate();
+
+        _options = options;
+        _classifier = classifier;
+        _focusFilter = new FocusFilter(classifier);
+        _time = time;
+        _log = log;
+        _elevated = elevated;
+        _settings = SettingsRules.Normalize(settings ?? CoreSettings.Defaults);
+        _policy = new WorkspacePolicy(time, options.DesktopSettle);
+        View = new ManagerView(this);
+    }
+
+    public ManagerView View { get; }
+
+    public DateTimeOffset? NextDue => _timers.NextDue;
+
+    public bool IsTracked(WindowId window) => Registry.Contains(window);
+
+    internal WindowRegistry Registry { get; } = new();
+
+    internal IReadOnlyDictionary<SpaceKey, Space> SpaceMap => _spaces;
+
+    internal IReadOnlySet<SpaceKey> Dirty => _dirty;
+
+    internal CoreSettings CurrentSettings => _settings;
+
+    internal DesktopLayout Desktops => _layout;
+
+    internal IReadOnlyList<MonitorInfo> MonitorList => _monitors;
+
+    internal WindowId? FocusedWindow => _focused;
+
+    private Guid CurrentDesktop => _layout.Current?.Id ?? Guid.Empty;
+
+    private Gaps CurrentGaps => new(_settings.GapInner, _settings.GapOuter);
+
+    public IReadOnlyList<Command> Handle(CoreEvent e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        return Run(e.GetType().Name, () => Dispatch(e));
+    }
+
+    public IReadOnlyList<Command> Tick() => Run(nameof(Tick), RunDueTimers);
+
+    private IReadOnlyList<Command> Run(string what, Action body)
+    {
+        _commands.Clear();
+        _restoreFirst.Clear();
+        _batch = new PlacementBatch();
+        try
+        {
+            body();
+            return Finish();
+        }
+        catch (Exception ex)
+        {
+            // A broken invariant must not stop tiling: the reconcile repairs the state from what Windows reports.
+            _log.Error(Area, $"Handling {what} failed; requesting a reconcile.", ex);
+            return [new CollectReconcileSnapshot()];
+        }
+    }
+
+    private void Dispatch(CoreEvent e)
+    {
+        switch (e)
+        {
+            case Startup s: OnStartup(s); break;
+            case WindowShown s: OnShown(s.Window, s.Desktop); break;
+            case WindowHidden h: Depart(h.Window); break;
+            case WindowDestroyed d: Depart(d.Window); break;
+            case CloakChanged c: OnCloakChanged(c.Window, c.Desktop); break;
+            case ForegroundChanged f: OnForeground(f.Window); break;
+            case MinimizeStarted m: OnMinimizeStarted(m.Window); break;
+            case MinimizeEnded m: OnMinimizeEnded(m.Window, m.Desktop); break;
+            case MaximizeChanged m: OnMaximizeChanged(m.Window); break;
+            case LocationChanged l: OnLocationChanged(l.Window, l.VisibleFrame); break;
+            case TitleChanged t: OnTitleChanged(t.Window, t.Desktop); break;
+            case WindowDesktopChanged d: OnDesktopOfWindow(d.Window, d.Desktop); break;
+            case DesktopsChanged d: OnDesktopsChanged(d.Layout, d.Capabilities); break;
+            case MonitorsChanged m: OnMonitorsChanged(m.Monitors); break;
+            case ActionRequested a: OnAction(a.Action); break;
+            case TilingToggleRequested: ToggleTiling(); break;
+            case SettingsChanged s: OnSettingsChanged(s.Settings); break;
+            case PlacementFailed p: OnPlacementFailed(p.Window, p.Error); break;
+            case ReconcileSnapshot or MoveSizeStarted or MoveSizeEnded or DragMoved:
+                break;
+            default:
+                _log.Warn(Area, $"Unhandled event {e.GetType().Name}.");
+                break;
+        }
+    }
+
+    private void RunDueTimers()
+    {
+        foreach (var key in _timers.TakeDue(_time.GetUtcNow()))
+        {
+            switch (key.Kind)
+            {
+                case TimerKind.Reconcile:
+                    Emit(new CollectReconcileSnapshot());
+                    ArmReconcile();
+                    break;
+                case TimerKind.DesktopSettle:
+                    CleanUpDesktops();
+                    break;
+            }
+        }
+    }
+
+    private void ArmReconcile() =>
+        _timers.Arm(new TimerKey(TimerKind.Reconcile), _time.GetUtcNow() + _options.ReconcileInterval);
+
+    private void CleanUpDesktops()
+    {
+        if (!_policy.IsSettled)
+        {
+            _timers.Arm(new TimerKey(TimerKind.DesktopSettle), _time.GetUtcNow() + _options.DesktopSettle);
+            return;
+        }
+
+        var plan = _policy.Cleanup(_layout, Occupancy(), _caps);
+        if (!plan.IsEmpty)
+            Emit(new RunDesktopPlan(plan));
+    }
+
+    private IReadOnlySet<Guid> Occupancy() => WorkspaceOccupancy.From(
+        Registry.All
+            .Where(w => w.Space is not null || w.Denied)
+            .Select(w => (DesktopOf(w), w.Classification.Disposition, w.Snapshot.IsMinimized)));
+
+    private Guid DesktopOf(TrackedWindow w) => w.Space?.DesktopId ?? CurrentDesktop;
+
+    private IReadOnlyList<Command> Finish()
+    {
+        var places = _gate.Decide(_batch, w => _restoreFirst.Contains(w) ? null : Registry.Get(w)?.Frame);
+        var result = new List<Command>(places.Count + _commands.Count + 2);
+        foreach (var place in places)
+        {
+            if (Registry.Get(place.Window) is not { Unmanaged: false } tracked)
+                continue;
+            result.Add(PlaceWindow.From(place, _restoreFirst.Contains(place.Window)));
+            tracked.Frame = place.Rect;
+        }
+
+        result.AddRange(_commands);
+        if (_started)
+        {
+            AddIfChanged(result, Tray(), ref _lastTray);
+            var scene = Scene();
+            if (!scene.Equals(_lastScene))
+            {
+                _lastScene = scene;
+                result.Add(new UpdateOverlays(scene));
+            }
+        }
+
+        return result;
+    }
+
+    private static void AddIfChanged<T>(List<Command> result, T command, ref T? last) where T : Command
+    {
+        if (command.Equals(last))
+            return;
+        last = command;
+        result.Add(command);
+    }
+
+    private void Emit(Command command) => _commands.Add(command);
+
+    private SetTrayState Tray()
+    {
+        var key = SpaceOnScreenKey();
+        var on = _spaces.TryGetValue(key, out var space) ? space.TilingEnabled : _settings.TilingFor(key);
+        var flags = TrayDegradations.None;
+        if (!_elevated)
+            flags |= TrayDegradations.NotElevated;
+        if (!_caps.Available)
+            flags |= TrayDegradations.WorkspacesUnavailable;
+        return new SetTrayState(on, flags);
+    }
+
+    // The focused window's space when it is on screen, else the primary monitor's space of the current desktop.
+    internal SpaceKey SpaceOnScreenKey()
+    {
+        if (_focused is { } focused && Registry.Get(focused)?.Space is { } key && key.DesktopId == CurrentDesktop)
+            return key;
+        return new SpaceKey(CurrentDesktop, PrimaryMonitor()?.Id ?? "");
+    }
+
+    private MonitorInfo? PrimaryMonitor() => _monitors.FirstOrDefault(m => m.IsPrimary) ?? _monitors.FirstOrDefault();
+
+    private MonitorInfo? Monitor(string id) => _monitors.FirstOrDefault(m => m.Id == id);
+
+    private MonitorInfo? MonitorFor(Rect frame)
+    {
+        var centre = frame.Center;
+        var containing = _monitors.FirstOrDefault(m => m.Bounds.Contains(centre));
+        if (containing is not null)
+            return containing;
+
+        MonitorInfo? best = null;
+        long bestArea = 0;
+        foreach (var monitor in _monitors)
+        {
+            if (monitor.Bounds.Intersection(frame) is { } overlap && (long)overlap.Width * overlap.Height > bestArea)
+            {
+                best = monitor;
+                bestArea = (long)overlap.Width * overlap.Height;
+            }
+        }
+
+        return best ?? PrimaryMonitor();
+    }
+
+    private static double ScaleOf(MonitorInfo? monitor) => monitor is { Dpi: > 0 } m ? m.Dpi / 96.0 : 1.0;
+
+    private int TabBarPixels(double scale) =>
+        _settings.TabBar ? (int)Math.Round(_settings.TabBarHeight * scale, MidpointRounding.AwayFromZero) : 0;
+
+    private Space SpaceFor(SpaceKey key)
+    {
+        if (!_spaces.TryGetValue(key, out var space))
+        {
+            space = new Space(key, _settings.TilingFor(key), FirstFloatSize);
+            _spaces[key] = space;
+        }
+
+        return space;
+    }
+
+    private Size FirstFloatSize(WindowId window, Rect area) =>
+        FloatingSize.First(Registry.Get(window)?.Frame.Size ?? default, _constraints.Of(window), area);
+
+    private Rect AreaOf(SpaceKey key) =>
+        Monitor(key.MonitorId)?.WorkArea ?? PrimaryMonitor()?.WorkArea ?? default;
+
+    // Spaces off screen are laid out when their desktop comes back: their windows are cloaked meanwhile.
+    private void Relayout(SpaceKey key)
+    {
+        if (!_spaces.TryGetValue(key, out var space))
+            return;
+        if (key.DesktopId != CurrentDesktop || Monitor(key.MonitorId) is not { } monitor)
+        {
+            _dirty.Add(key);
+            return;
+        }
+
+        _dirty.Remove(key);
+        if (!space.TilingEnabled || space.Tree.Root is null)
+            return;
+
+        var area = monitor.WorkArea;
+        var scale = ScaleOf(monitor);
+        var gaps = CurrentGaps;
+        Clamp.Run(space.Tree, area, gaps, _constraints, TabBarPixels(scale));
+        foreach (var (leaf, rect) in space.Tree.Layout(area, gaps))
+        {
+            var target = leaf.IsStack ? TabBarLayout.MemberRect(rect, _settings.TabBar, _settings.TabBarHeight, scale) : rect;
+            foreach (var window in leaf.Windows)
+                _batch.Want(window, target);
+        }
+    }
+
+    private void RelayoutVisible()
+    {
+        foreach (var key in _spaces.Keys.ToList())
+        {
+            if (key.DesktopId == CurrentDesktop)
+                Relayout(key);
+            else
+                _dirty.Add(key);
+        }
+    }
+
+    private void Place(WindowId window, Rect rect, bool restoreFirst = false)
+    {
+        _batch.Want(window, rect);
+        if (restoreFirst)
+            _restoreFirst.Add(window);
+    }
+
+    private OverlayScene Scene()
+    {
+        OutlineTarget? selection = null;
+        var scale = ScaleOf(PrimaryMonitor());
+        if (_focused is { } focused && Registry.Get(focused) is { Space: { } focusedKey } tracked
+            && focusedKey.DesktopId == CurrentDesktop && _spaces.TryGetValue(focusedKey, out var focusedSpace))
+        {
+            scale = ScaleOf(Monitor(focusedKey.MonitorId));
+            selection = TargetOf(tracked, focusedSpace);
+        }
+
+        var stacks = new List<StackBar>();
+        foreach (var (key, space) in _spaces)
+        {
+            if (key.DesktopId != CurrentDesktop || space.Tree.Root is null)
+                continue;
+            var monitorScale = ScaleOf(Monitor(key.MonitorId));
+            foreach (var leaf in space.Tree.Root.Leaves())
+            {
+                if (leaf.Stack is { Windows.Count: > 0 } stack)
+                {
+                    var active = Math.Clamp(stack.Active, 0, stack.Windows.Count - 1);
+                    stacks.Add(new StackBar(leaf.LastRect, stack.Windows.ToList(), active, monitorScale, key.DesktopId));
+                }
+            }
+        }
+
+        return new OverlayScene(
+            _settings.Outline, scale, selection, null, false, _settings.TabBar, _settings.TabBarHeight, stacks, null);
+    }
+
+    private OutlineTarget? TargetOf(TrackedWindow tracked, Space space)
+    {
+        if (space.Selection is Group group && space.Tree.Contains(group) && group.Children.Count > 0)
+            return OutlineTarget.Group(group.Children.Select(child => child.LastRect).ToList(), tracked.Id);
+
+        var leaf = space.Tree.LeafOf(tracked.Id);
+        var stacked = leaf?.IsStack == true;
+        return new OutlineTarget(
+            stacked ? SelectionKind.Stack : SelectionKind.Window,
+            leaf?.LastRect,
+            tracked.Frame,
+            tracked.Id,
+            HasStandardCaption: tracked.Snapshot.Style.HasFlag(WindowStyles.Caption),
+            HasTabBar: stacked && _settings.TabBar,
+            IsMinimized: space.IsMinimized(tracked.Id),
+            IsMaximized: space.IsMaximized(tracked.Id) && !tracked.Fullscreen,
+            IsFullscreen: space.IsMaximized(tracked.Id) && tracked.Fullscreen);
+    }
+}
+
+public sealed partial class WindowManager
+{
+    private void OnAction(KeyAction action)
+    {
+        switch (action.Kind)
+        {
+            case ActionKind.Focus: FocusToward(action.Direction); break;
+            case ActionKind.FocusOut: WithFocused((_, space) => Selection.FocusOut(space)); break;
+            case ActionKind.FocusIn: FocusIn(); break;
+            case ActionKind.Move: MoveFocused(action.Direction); break;
+            case ActionKind.ResizeStep: ResizeFocused(action.Direction, action.AmountPx); break;
+            case ActionKind.ToggleOrientation: ToggleOrientation(); break;
+            case ActionKind.ToggleStacking: Restack(dissolve: false); break;
+            case ActionKind.DissolveStack: Restack(dissolve: true); break;
+            case ActionKind.NextTab: CycleTab(+1); break;
+            case ActionKind.PrevTab: CycleTab(-1); break;
+            case ActionKind.ToggleTiling: ToggleTiling(); break;
+            case ActionKind.ToggleFloating: ToggleFloating(); break;
+            case ActionKind.ToggleMaximize:
+                WithFocused((t, space) => Emit(new SetMaximized(t.Id, !space.IsMaximized(t.Id))));
+                break;
+            case ActionKind.Close: WithFocused((t, _) => Emit(new CloseWindow(t.Id))); break;
+            case ActionKind.PreviousWorkspace:
+            case ActionKind.NextWorkspace:
+            case ActionKind.GoToWorkspace:
+            case ActionKind.GoToLastWorkspace:
+            case ActionKind.MoveToPreviousWorkspace:
+            case ActionKind.MoveToNextWorkspace:
+            case ActionKind.MoveToWorkspace:
+            case ActionKind.MoveToLastWorkspace:
+                Workspace(action);
+                break;
+            case ActionKind.FocusMonitor: FocusMonitor(action.Direction); break;
+            case ActionKind.MoveToMonitor: MoveToMonitor(action.Direction); break;
+            case ActionKind.LaunchTerminal: Emit(new LaunchApp(LaunchKind.Terminal, _settings.Launch)); break;
+            case ActionKind.LaunchBrowser: Emit(new LaunchApp(LaunchKind.Browser, _settings.Launch)); break;
+            case ActionKind.LaunchFiles: Emit(new LaunchApp(LaunchKind.Files, _settings.Launch)); break;
+        }
+    }
+
+    // The focused managed window, only while its desktop is on screen.
+    private TrackedWindow? FocusedOnScreen() =>
+        _focused is { } id && Registry.Get(id) is { Space: { } key } tracked && key.DesktopId == CurrentDesktop
+            ? tracked
+            : null;
+
+    private void WithFocused(Action<TrackedWindow, Space> act)
+    {
+        if (FocusedOnScreen() is { } tracked)
+            act(tracked, SpaceOf(tracked));
+    }
+
+    private Node? FocusedNode(TrackedWindow tracked, Space space) =>
+        space.Selection is { } selected && space.Tree.Contains(selected) ? selected : space.Tree.LeafOf(tracked.Id);
+
+    private void FocusToward(Direction dir)
+    {
+        if (FocusedOnScreen() is not { } tracked)
+            return;
+
+        var space = SpaceOf(tracked);
+        var order = space.Focus.Windows.Concat(space.Tree.Windows).Distinct().ToList();
+        var rows = order.Select(window =>
+        {
+            var leaf = space.Tree.LeafOf(window);
+            var visible = leaf?.LastRect ?? Registry.Get(window)?.Frame ?? default;
+            return new Tiling.Navigation.FocusWindow(
+                window, visible, leaf is not null, Minimized: space.IsMinimized(window),
+                Maximized: space.IsMaximized(window), ActiveInStack: leaf?.ActiveWindow == window || leaf is null);
+        });
+
+        var candidates = GeometricFocus.Candidates(rows);
+        var origin = FocusedNode(tracked, space) is { } node ? node.LastRect : tracked.Frame;
+        if (space.Selection is Group group && space.Tree.Contains(group))
+        {
+            var inside = group.Windows.ToHashSet();
+            candidates = candidates.Where(c => !inside.Contains(c.id)).ToList();
+        }
+
+        if (GeometricFocus.Next(origin, dir, candidates, tracked.Id) is { } target)
+            Emit(new FocusWindowCommand(target));
+    }
+
+    private void FocusIn()
+    {
+        WithFocused((_, space) =>
+        {
+            if (Selection.FocusIn(space) is Leaf { ActiveWindow: { } window })
+                Emit(new FocusWindowCommand(window));
+        });
+    }
+
+    private void MoveFocused(Direction dir)
+    {
+        WithFocused((tracked, space) =>
+        {
+            if (FocusedNode(tracked, space) is not { } node)
+                return;
+
+            var result = MoveStep.Apply(space.Tree, node, dir);
+            if (result.Kind is MoveStepKind.Done or MoveStepKind.ShiftFocus)
+                Relayout(space.Key);
+            if (result is { Kind: MoveStepKind.ShiftFocus, Focus: { } focus })
+                Emit(new FocusWindowCommand(focus));
+        });
+    }
+
+    private void ResizeFocused(Direction dir, int amount)
+    {
+        WithFocused((tracked, space) =>
+        {
+            if (FocusedNode(tracked, space) is not { } node || Monitor(space.Key.MonitorId) is not { } monitor)
+                return;
+
+            var gaps = CurrentGaps;
+            var bar = TabBarPixels(ScaleOf(monitor));
+            space.Tree.Layout(monitor.WorkArea, gaps);
+            if (Resizer.Step(space.Tree, node, dir, amount, monitor.WorkArea, gaps, bar, _constraints))
+                Relayout(space.Key);
+        });
+    }
+
+    private void ToggleOrientation()
+    {
+        WithFocused((tracked, space) =>
+        {
+            if (FocusedNode(tracked, space) is not { } node)
+                return;
+            space.Tree.ToggleOrientation(node);
+            Relayout(space.Key);
+        });
+    }
+
+    // The focused window's own node is stacked or unstacked; a selected group is ignored and cleared.
+    private void Restack(bool dissolve)
+    {
+        WithFocused((tracked, space) =>
+        {
+            if (space.Tree.LeafOf(tracked.Id) is not { } leaf)
+                return;
+
+            var area = AreaOf(space.Key);
+            var focus = dissolve ? space.Tree.Dissolve(leaf, area) : space.Tree.ToggleStacking(leaf, area);
+            if (focus is null)
+                return;
+
+            Selection.Clear(space);
+            Relayout(space.Key);
+            if (focus.ActiveWindow is { } window && window != tracked.Id)
+                Emit(new FocusWindowCommand(window));
+        });
+    }
+
+    private void CycleTab(int step)
+    {
+        WithFocused((tracked, space) =>
+        {
+            if (space.Tree.LeafOf(tracked.Id) is not { Stack: { Windows.Count: > 1 } stack } leaf)
+                return;
+
+            var index = ((stack.Active + step) % stack.Windows.Count + stack.Windows.Count) % stack.Windows.Count;
+            space.Tree.SetStackActive(leaf, index);
+            Emit(new FocusWindowCommand(stack.Windows[index]));
+        });
+    }
+
+    private void ToggleFloating()
+    {
+        WithFocused((tracked, space) =>
+        {
+            var id = tracked.Id;
+            var wasMaximized = space.IsMaximized(id);
+            switch (space.ToggleFloating(id, AreaOf(space.Key)))
+            {
+                case FloatingToggle.Floated:
+                    if (space.FloatingRects.TryGet(id, out var rect))
+                        Place(id, rect, restoreFirst: wasMaximized);
+                    Relayout(space.Key);
+                    break;
+                case FloatingToggle.Tiled:
+                    if (wasMaximized)
+                        _restoreFirst.Add(id);
+                    UnmaximizeOthers(space, id);
+                    Relayout(space.Key);
+                    break;
+            }
+        });
+    }
+
+    private void Workspace(KeyAction action)
+    {
+        var occupied = Occupancy();
+        var focused = FocusedOnScreen();
+        WorkspacePlan plan;
+        switch (action.Kind)
+        {
+            case ActionKind.PreviousWorkspace: plan = _policy.Previous(_layout, occupied, _caps); break;
+            case ActionKind.NextWorkspace: plan = _policy.Next(_layout, occupied, _caps); break;
+            case ActionKind.GoToWorkspace: plan = _policy.GoTo(action.Number, _layout, occupied, _caps); break;
+            case ActionKind.GoToLastWorkspace: plan = _policy.GoToLast(_layout, occupied, _caps); break;
+            default:
+                if (focused is null)
+                    return;
+                plan = MoveFocusedPlan(action, focused, occupied);
+                break;
+        }
+
+        if (!plan.IsEmpty)
+            Emit(new RunDesktopPlan(plan));
+    }
+
+    private WorkspacePlan MoveFocusedPlan(KeyAction action, TrackedWindow focused, IReadOnlySet<Guid> occupied)
+    {
+        var id = focused.Id;
+        var alone = !Registry.All.Any(w => w.Id != id && (w.Space is not null || w.Denied)
+            && w.Classification.Disposition != WindowDisposition.Ignore && DesktopOf(w) == CurrentDesktop);
+        var plan = action.Kind switch
+        {
+            ActionKind.MoveToPreviousWorkspace => _policy.MoveWindowPrevious(id, alone, _layout, occupied, _caps),
+            ActionKind.MoveToNextWorkspace => _policy.MoveWindowNext(id, alone, _layout, occupied, _caps),
+            ActionKind.MoveToWorkspace => _policy.MoveWindowTo(action.Number, id, _layout, occupied, _caps),
+            _ => _policy.MoveWindowToLast(id, alone, _layout, occupied, _caps),
+        };
+
+        if (!plan.IsEmpty && action.Kind is ActionKind.MoveToPreviousWorkspace or ActionKind.MoveToNextWorkspace)
+            _arrivals[id] = action.Kind == ActionKind.MoveToNextWorkspace ? Direction.Right : Direction.Left;
+        return plan;
+    }
+
+    private MonitorInfo? MonitorToward(Direction dir)
+    {
+        if (Monitor(SpaceOnScreenKey().MonitorId) is not { } current)
+            return null;
+        var id = MonitorNavigator.Next(current.Bounds, dir, _monitors.Select(m => (m.Id, m.Bounds)).ToList());
+        return id is null ? null : Monitor(id);
+    }
+
+    private void FocusMonitor(Direction dir)
+    {
+        if (MonitorToward(dir) is not { } target
+            || !_spaces.TryGetValue(new SpaceKey(CurrentDesktop, target.Id), out var space))
+        {
+            return;
+        }
+
+        if (space.Focus.MostRecent(w => !space.IsMinimized(w) && Registry.Get(w) is { Unmanaged: false }) is { } window)
+            Emit(new FocusWindowCommand(window));
+    }
+
+    private void MoveToMonitor(Direction dir)
+    {
+        if (FocusedOnScreen() is not { } tracked || MonitorToward(dir) is not { } target)
+            return;
+
+        Relocate(tracked, new SpaceKey(CurrentDesktop, target.Id), dir);
+        Emit(new FocusWindowCommand(tracked.Id));
+    }
+}
