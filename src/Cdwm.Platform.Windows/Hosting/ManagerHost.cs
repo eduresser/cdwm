@@ -32,6 +32,7 @@ public sealed class ManagerHost : IDisposable
     private readonly StartupEnumerator _enumerator;
     private readonly EventTranslator _translator;
     private readonly CommandExecutor _executor;
+    private readonly SwitchFollowUp _switchFollowUp;
     private readonly AutoResetEvent _wake = new(false);
     private readonly ConcurrentQueue<RawEvent> _raw = new();
     private readonly ConcurrentQueue<object> _inbox = new();
@@ -72,12 +73,14 @@ public sealed class ManagerHost : IDisposable
         _keyboard = new KeyboardHookThread(keymap ?? Keymap.Default, _keys, log.WarnTo("keyboard"));
         _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
         _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log);
+        _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
         _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, log);
         _executor = new CommandExecutor(
             new WindowPlacer(log),
             new Focuser(log),
             _desktops,
             new ShellLauncher(log.WarnTo("launcher")),
+            _switchFollowUp,
             ui,
             postToUi,
             Describe,
@@ -404,9 +407,13 @@ public sealed class ManagerHost : IDisposable
         }
     }
 
-    // Keeps the maximize detection in step with what the manager was told by snapshots.
+    // Keeps the maximize detection in step with what the manager was told by snapshots, and lets every desktop
+    // switch move CDWM's own windows before the manager's overlay updates for it are shown.
     private void Observe(CoreEvent e)
     {
+        if (_switchFollowUp.Observe(e) is { } refocus)
+            _executor.Activate(refocus);
+
         switch (e)
         {
             case Startup startup:

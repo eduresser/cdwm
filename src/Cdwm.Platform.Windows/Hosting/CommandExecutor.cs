@@ -31,6 +31,7 @@ internal sealed class CommandExecutor
     private readonly Focuser _focuser;
     private readonly VirtualDesktopService _desktops;
     private readonly ShellLauncher _launcher;
+    private readonly SwitchFollowUp _switchFollowUp;
     private readonly IManagerUi _ui;
     private readonly Action<Action> _postToUi;
     private readonly Func<WindowId, string> _describe;
@@ -41,6 +42,7 @@ internal sealed class CommandExecutor
         Focuser focuser,
         VirtualDesktopService desktops,
         ShellLauncher launcher,
+        SwitchFollowUp switchFollowUp,
         IManagerUi ui,
         Action<Action> postToUi,
         Func<WindowId, string> describe,
@@ -50,6 +52,7 @@ internal sealed class CommandExecutor
         _focuser = focuser;
         _desktops = desktops;
         _launcher = launcher;
+        _switchFollowUp = switchFollowUp;
         _ui = ui;
         _postToUi = postToUi;
         _describe = describe;
@@ -106,6 +109,7 @@ internal sealed class CommandExecutor
                 break;
             case FocusWindowCommand focus:
                 _focuser.Focus(focus.Window);
+                _switchFollowUp.NoteFocusRequested(focus.Window);
                 break;
             case RaiseWindow raise:
                 _focuser.Raise(raise.Window);
