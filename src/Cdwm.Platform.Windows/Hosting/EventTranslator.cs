@@ -16,9 +16,6 @@ internal sealed class EventTranslator
     private const string Area = "events";
     private static readonly TimeSpan DesktopLookupTimeout = TimeSpan.FromMilliseconds(500);
 
-    // Explorer answers slowly while several windows are being created; a new window waiting for it sits at its
-    // default place, so it is managed on the desktop on screen and corrected when the answer comes.
-    private static readonly TimeSpan NewWindowLookupTimeout = TimeSpan.FromMilliseconds(40);
 
     private readonly WindowSnapshotReader _reader;
     private readonly VirtualDesktopService _desktops;
@@ -127,7 +124,7 @@ internal sealed class EventTranslator
                 break;
             case RawEventKind.Show:
                 if (ReadTopLevel(window) is { } shown)
-                    output.Add(new WindowShown(shown, DesktopOf(shown, NewWindowLookupTimeout)));
+                    output.Add(new WindowShown(shown, CheckDesktopLater(shown)));
                 break;
             case RawEventKind.Hide:
                 if (_isTracked(window))
@@ -193,23 +190,34 @@ internal sealed class EventTranslator
         return snapshot;
     }
 
-    private Guid? DesktopOf(WindowSnapshot snapshot) => DesktopOf(snapshot, DesktopLookupTimeout);
+    // A window being shown opens on the desktop on screen: it is managed there at once. Explorer's answer only arrives
+    // later (slowly while several windows are being created) and moves it if the window lives elsewhere, as one an
+    // app shows again on another desktop does.
+    private Guid? CheckDesktopLater(WindowSnapshot snapshot)
+    {
+        if (snapshot.IsOwnProcess)
+            return null;
+        try
+        {
+            ReportWhenRead(snapshot.Id, _desktops.GetWindowDesktopIdAsync(snapshot.Id));
+        }
+        catch (Exception ex)
+        {
+            _log.Warn(Area, $"desktop of window {snapshot.Id} unknown ({ex.GetType().Name}: 0x{ex.HResult:X8})");
+        }
 
-    private Guid? DesktopOf(WindowSnapshot snapshot, TimeSpan timeout)
+        return null;
+    }
+
+    private Guid? DesktopOf(WindowSnapshot snapshot)
     {
         if (snapshot.IsOwnProcess)
             return null;
         try
         {
             var lookup = _desktops.GetWindowDesktopIdAsync(snapshot.Id);
-            if (lookup.Wait(timeout))
+            if (lookup.Wait(DesktopLookupTimeout))
                 return lookup.Result;
-            if (timeout < DesktopLookupTimeout)
-            {
-                ReportWhenRead(snapshot.Id, lookup);
-                return null;
-            }
-
             _log.Warn(Area, $"desktop of window {snapshot.Id} ({snapshot.ProcessName}, {snapshot.ClassName}) not read in time");
             return null;
         }
