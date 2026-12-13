@@ -350,4 +350,19 @@ public class ManagerLifecycleTests
         Assert.Equal(Ids(A, B, C), tree.Windows);
         Assert.Equal([tree.LeafOf(B.Id)!, tree.LeafOf(C.Id)!], tree.ParentOf(tree.LeafOf(B.Id)!)!.Children);
     }
+
+    [Fact]
+    public void Only_windows_the_manager_would_take_in_may_be_probed_before_they_are_reported()
+    {
+        var rules = new[] { new ExceptionRule("keep away", WindowDisposition.Ignore, "keepaway.exe", null, null, null) };
+        var manager = new WindowManager(
+            ManagerOptions.Default, new WindowClassifier(rules, cdwmElevated: true), new FakeTime(), new RecordingLog());
+
+        Assert.True(manager.WouldManage(Window(1)));
+        Assert.True(manager.WouldManage(Window(2, cls: "#32770")));
+        Assert.False(manager.WouldManage(Window(3, process: "keepaway.exe")));
+        Assert.False(manager.WouldManage(Window(4, style: AppStyle & ~WindowStyles.Caption)));
+        Assert.False(manager.WouldManage(Window(5, exStyle: WindowExStyles.ToolWindow)));
+        Assert.False(manager.Registry.Contains(new WindowId(1)));
+    }
 }

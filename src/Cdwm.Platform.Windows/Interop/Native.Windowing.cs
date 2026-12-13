@@ -25,6 +25,7 @@ internal static partial class Native
     internal const int SW_MAXIMIZE = 3;
 
     internal const uint WPF_ASYNCWINDOWPLACEMENT = 0x0004;
+    internal const uint WM_NULL = 0x0000;
     internal const uint WM_CLOSE = 0x0010;
     internal const uint WM_GETICON = 0x007F;
     internal const nint ICON_SMALL = 0;
@@ -34,6 +35,9 @@ internal static partial class Native
     internal const int GCLP_HICONSM = -34;
     internal const uint SMTO_ABORTIFHUNG = 0x0002;
     internal const uint INPUT_MOUSE = 0;
+
+    internal const int SM_CXMINTRACK = 34;
+    internal const int SM_CYMINTRACK = 35;
 
     internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
@@ -118,6 +122,10 @@ internal static partial class Native
     [LibraryImport(User32, SetLastError = true)]
     internal static partial nint SendMessageTimeoutW(
         nint hwnd, uint msg, nint wParam, nint lParam, uint flags, uint timeoutMs, out nint result);
+
+    [LibraryImport(User32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsHungAppWindow(nint hwnd);
 
     [LibraryImport(User32, SetLastError = true)]
     internal static partial nint GetClassLongPtrW(nint hwnd, int index);

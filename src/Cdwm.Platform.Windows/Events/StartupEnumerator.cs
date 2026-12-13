@@ -16,6 +16,8 @@ public sealed class StartupEnumerator
     private static readonly DesktopLayout NoLayout = new(Array.Empty<DesktopInfo>(), -1);
 
     private readonly WindowSnapshotReader _reader;
+    private readonly MinimumProbe? _minimums;
+    private readonly Func<WindowSnapshot, bool> _wouldManage;
     private readonly VirtualDesktopService _desktops;
     private readonly Func<IReadOnlyList<MonitorInfo>> _readMonitors;
     private readonly ILog _log;
@@ -24,7 +26,9 @@ public sealed class StartupEnumerator
         WindowSnapshotReader reader,
         VirtualDesktopService desktops,
         Func<IReadOnlyList<MonitorInfo>> readMonitors,
-        ILog log)
+        ILog log,
+        MinimumProbe? minimums = null,
+        Func<WindowSnapshot, bool>? wouldManage = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(desktops);
@@ -34,11 +38,14 @@ public sealed class StartupEnumerator
         _desktops = desktops;
         _readMonitors = readMonitors;
         _log = log;
+        _minimums = minimums;
+        _wouldManage = wouldManage ?? (_ => true);
     }
 
-    public async Task<Startup> EnumerateAsync()
+    // Only the start-up enumeration probes minimums: a reconcile sees windows that are already placed.
+    public async Task<Startup> EnumerateAsync(bool probeMinimums = false)
     {
-        var bottomToTop = ReadVisibleWindows();
+        var bottomToTop = ReadVisibleWindows(probeMinimums);
         bottomToTop.Reverse();
 
         var desktopOf = new Dictionary<WindowId, Guid>(bottomToTop.Count);
@@ -58,17 +65,21 @@ public sealed class StartupEnumerator
     }
 
     // Top to bottom, as EnumWindows lists them. Invisible windows are never managed, so they are skipped here.
-    private List<WindowSnapshot> ReadVisibleWindows()
+    private List<WindowSnapshot> ReadVisibleWindows(bool probeMinimums)
     {
         var snapshots = new List<WindowSnapshot>();
         foreach (var hwnd in EnumerateTopLevel())
         {
             if (_reader.Read(new WindowId(hwnd)) is { } snapshot && snapshot.Style.HasFlag(WindowStyles.Visible))
-                snapshots.Add(snapshot);
+                snapshots.Add(probeMinimums ? Probe(snapshot) : snapshot);
         }
 
         return snapshots;
     }
+
+    // Windows on other desktops are cloaked and already placed when they come back: they learn from refusals.
+    private WindowSnapshot Probe(WindowSnapshot snapshot) =>
+        _minimums is not null && _wouldManage(snapshot) ? _minimums.FirstSeen(snapshot, waitForUncloak: false) : snapshot;
 
     private unsafe List<nint> EnumerateTopLevel()
     {

@@ -19,9 +19,11 @@ public sealed class WindowSnapshotReader
     private readonly uint _ownProcessId;
     private readonly string _ownProcessName;
     private readonly Action<string> _log;
+    private readonly MinimumProbe? _minimums;
 
-    public WindowSnapshotReader(Action<string>? log = null)
+    public WindowSnapshotReader(Action<string>? log = null, MinimumProbe? minimums = null)
     {
+        _minimums = minimums;
         _ownProcessId = (uint)Environment.ProcessId;
         _ownProcessName = Path.GetFileName(Environment.ProcessPath) ?? "cdwm.exe";
         _log = log ?? (_ => { });
@@ -103,7 +105,7 @@ public sealed class WindowSnapshotReader
             Native.IsZoomed(hwnd),
             frame,
             monitor,
-            DeclaredLimits: null,
+            _minimums?.Known(id),
             elevated,
             isOwn,
             ReadCorner(hwnd));

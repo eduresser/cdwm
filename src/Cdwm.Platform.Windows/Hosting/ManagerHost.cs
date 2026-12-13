@@ -75,15 +75,16 @@ public sealed class ManagerHost : IDisposable
         _time = time ?? TimeProvider.System;
 
         Monitors = new MonitorService(log);
-        var reader = new WindowSnapshotReader(log.WarnTo("snapshot"));
+        var minimums = new MinimumProbe(log.WarnTo("minimums"));
+        var reader = new WindowSnapshotReader(log.WarnTo("snapshot"), minimums);
         _desktops = new VirtualDesktopService(log.WarnTo("desktops")) { AnimationsOn = manager.View.Settings.AnimationsOn };
         _events = new WinEventSource(log);
         _keys = new KeyActionRing(Wake);
         _keyboard = new KeyboardHookThread(keymap ?? Keymap.Default, _keys, log.WarnTo("keyboard"));
         _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
-        _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log);
+        _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log, minimums, manager.WouldManage);
         _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
-        _translator = new EventTranslator(reader, _desktops, manager.IsTracked, _poller.RequestPoll, Post, log);
+        _translator = new EventTranslator(reader, minimums, manager.WouldManage, _desktops, manager.IsTracked, _poller.RequestPoll, Post, log);
         var placer = new WindowPlacer(log);
         _animator = new WindowAnimator(placer, log);
         _executor = new CommandExecutor(
@@ -124,7 +125,7 @@ public sealed class ManagerHost : IDisposable
             _log.Error(Area, "window event hooks unavailable; windows will not be managed");
         _bridge = Task.Run(BridgeAsync);
 
-        _inbox.Enqueue(await _enumerator.EnumerateAsync().ConfigureAwait(false));
+        _inbox.Enqueue(await _enumerator.EnumerateAsync(probeMinimums: true).ConfigureAwait(false));
         _owner = new Thread(OwnerLoop) { IsBackground = true, Name = "cdwm-manager" };
         _owner.Start();
 

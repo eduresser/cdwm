@@ -81,6 +81,10 @@ public sealed partial class WindowManager
 
     public bool IsTracked(WindowId window) => Registry.Contains(window);
 
+    // Pure and rule-only, so the platform may ask from any thread before the window is reported.
+    public bool WouldManage(WindowSnapshot snapshot) =>
+        _classifier.Classify(snapshot).Disposition != WindowDisposition.Ignore;
+
     internal WindowRegistry Registry { get; } = new();
 
     internal IReadOnlyDictionary<SpaceKey, Space> SpaceMap => _spaces;
