@@ -153,13 +153,13 @@ begin
   StringChangeEx(Result, '>', '&gt;', True);
 end;
 
-{ schtasks /XML expects UTF-16 LE with a byte order mark; ADODB's "unicode" charset writes exactly that. }
+{ schtasks /XML expects UTF-16 LE with a byte order mark; ADODB's "unicode" charset writes exactly that. The stream
+  is a text stream by default; its Type property cannot be named here (reserved word in Pascal Script). }
 procedure SaveUtf16File(const FileName, Text: String);
 var
   Stream: Variant;
 begin
   Stream := CreateOleObject('ADODB.Stream');
-  Stream.Type := 2;
   Stream.Charset := 'unicode';
   Stream.Open;
   Stream.WriteText(Text);
