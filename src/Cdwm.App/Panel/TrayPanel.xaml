@@ -132,19 +132,6 @@
                            Value="{Binding Thickness, Mode=TwoWay}" />
         </Grid>
 
-        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}"
-              Visibility="{Binding ShowRadius, Converter={StaticResource Visible}}"
-              ToolTip="Corner of the line around windows that draw their own frame">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Label}" Text="Active border radius" />
-            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Active border radius"
-                           Minimum="{Binding MinRadius, Mode=OneWay}" Maximum="{Binding MaxRadius, Mode=OneWay}"
-                           Value="{Binding Radius, Mode=TwoWay}" />
-        </Grid>
-
         <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />

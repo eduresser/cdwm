@@ -138,7 +138,6 @@ public sealed class SettingsStore
             ReadBehavior(root["newWorkspaceBehavior"]),
             ReadBool(root["activeHint"], d.ActiveHint),
             ReadInt(root["hintThickness"], d.HintThickness),
-            ReadInt(root["hintRadius"], d.HintRadius),
             ReadColor(root["hintColor"]),
             ReadInt(root["gapInner"], d.GapInner),
             ReadInt(root["gapOuter"], d.GapOuter),
@@ -214,7 +213,8 @@ public sealed class SettingsStore
         root["newWorkspaceBehavior"] = settings.NewWorkspaceBehavior.ToString();
         root["activeHint"] = settings.ActiveHint;
         root["hintThickness"] = settings.HintThickness;
-        root["hintRadius"] = settings.HintRadius;
+        // The outline follows Windows' own corners now; a radius left by an older version is dropped.
+        root.Remove("hintRadius");
         root["hintColor"] = settings.HintColor is { } color ? HintColorMath.ToHex(color) : null;
         root["gapInner"] = settings.GapInner;
         root["gapOuter"] = settings.GapOuter;

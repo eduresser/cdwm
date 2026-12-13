@@ -16,9 +16,9 @@ public enum SelectionKind
 }
 
 // Color is the user's hint colour (0xAARRGGBB); null means follow the Windows accent.
-public readonly record struct OutlineSettings(bool ActiveHint, int Thickness, int Radius, uint? Color)
+public readonly record struct OutlineSettings(bool ActiveHint, int Thickness, uint? Color)
 {
-    public static OutlineSettings Default => new(true, 2, 6, null);
+    public static OutlineSettings Default => new(true, 2, null);
 }
 
 // Slot is null for floating windows. For a stack, Slot includes the tab bar strip.

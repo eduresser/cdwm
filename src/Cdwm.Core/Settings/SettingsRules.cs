@@ -6,8 +6,6 @@ public static class SettingsRules
 {
     public const int MinThickness = 1;
     public const int MaxThickness = 64;
-    public const int MinRadius = 0;
-    public const int MaxRadius = 32;
     public const int MinGap = 0;
     public const int MaxGap = 500;
     public const int MinTabBarHeight = 20;
@@ -26,7 +24,6 @@ public static class SettingsRules
                 ? settings.NewWorkspaceBehavior
                 : WorkspaceBehavior.Tiled,
             HintThickness = thickness,
-            HintRadius = Math.Clamp(settings.HintRadius, MinRadius, MaxRadius),
             HintColor = settings.HintColor is { } color ? 0xFF000000u | color : null,
             GapInner = CoupledGap(settings.ActiveHint, thickness, Math.Clamp(settings.GapInner, MinGap, MaxGap)),
             GapOuter = Math.Clamp(settings.GapOuter, MinGap, MaxGap),
@@ -46,9 +43,6 @@ public static class SettingsRules
     // Lowering the thickness never lowers the gap; raising it pushes the gap up while the hint is on.
     public static Settings WithThickness(Settings settings, int thickness) =>
         Normalize(settings with { HintThickness = thickness });
-
-    public static Settings WithRadius(Settings settings, int radius) =>
-        Normalize(settings with { HintRadius = radius });
 
     public static Settings WithHintColor(Settings settings, uint? color) =>
         Normalize(settings with { HintColor = color });

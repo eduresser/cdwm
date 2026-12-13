@@ -15,7 +15,6 @@ public sealed record Settings(
     WorkspaceBehavior NewWorkspaceBehavior,
     bool ActiveHint,
     int HintThickness,
-    int HintRadius,
     uint? HintColor,
     int GapInner,
     int GapOuter,
@@ -32,7 +31,6 @@ public sealed record Settings(
         WorkspaceBehavior.Tiled,
         ActiveHint: true,
         HintThickness: 2,
-        HintRadius: 6,
         HintColor: null,
         GapInner: 8,
         GapOuter: 0,
@@ -52,5 +50,5 @@ public sealed record Settings(
 
     public bool AnimationsOn => Animations && AnimationDuration > 0;
 
-    public OutlineSettings Outline => new(ActiveHint, HintThickness, HintRadius, HintColor);
+    public OutlineSettings Outline => new(ActiveHint, HintThickness, HintColor);
 }

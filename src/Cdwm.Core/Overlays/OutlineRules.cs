@@ -38,7 +38,7 @@ public static class OutlineRules
         // A window with a standard frame has a 1 px system border line, darker on the active window: the ring
         // covers it instead of running beside it.
         var overlap = t.Kind != SelectionKind.Group && t.HasStandardCaption ? NativeBorder : 0;
-        var radius = InnerRadius(t, input, scale);
+        var radius = input.Os == OsFamily.Windows10 ? 0 : Scaled(Windows11SystemRadius, scale);
         var outerRadius = radius == 0 ? 0 : radius + stroke - overlap;
         var squareTop = t.Kind == SelectionKind.Stack && t.HasTabBar;
         return new Ring(rect.Inset(overlap - stroke), stroke, outerRadius, squareTop, color, t.Anchor);
@@ -56,15 +56,6 @@ public static class OutlineRules
             (null, { } frame) => frame,
             _ => null,
         };
-    }
-
-    private static int InnerRadius(OutlineTarget t, in OutlineInput input, double scale)
-    {
-        if (input.Os == OsFamily.Windows10)
-            return 0;
-        if (t.Kind != SelectionKind.Group && t.HasStandardCaption)
-            return Scaled(Windows11SystemRadius, scale);
-        return Scaled(Math.Max(0, input.Settings.Radius), scale);
     }
 
     private static int Scaled(int value, double scale) =>

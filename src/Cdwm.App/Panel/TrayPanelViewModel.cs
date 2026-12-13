@@ -13,14 +13,12 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
     private bool _tilingOn;
     private Color _accent;
 
-    // roundedCorners: Windows 11 rounds window corners, so the radius setting means something there only.
-    public TrayPanelViewModel(CoreSettings settings, bool tilingOn, Color accent, bool roundedCorners, Action<string>? log = null)
+    public TrayPanelViewModel(CoreSettings settings, bool tilingOn, Color accent, Action<string>? log = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = SettingsRules.Normalize(settings);
         _tilingOn = tilingOn;
         _accent = accent;
-        ShowRadius = roundedCorners;
         _log = log;
     }
 
@@ -32,8 +30,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
     public event Action? ToggleTilingRequested;
 
     public CoreSettings Settings => _settings;
-
-    public bool ShowRadius { get; }
 
     public bool TileCurrentWorkspace
     {
@@ -82,12 +78,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         set => ApplyNumber(SettingsRules.WithThickness(_settings, value), nameof(Thickness));
     }
 
-    public int Radius
-    {
-        get => _settings.HintRadius;
-        set => ApplyNumber(SettingsRules.WithRadius(_settings, value), nameof(Radius));
-    }
-
     public int GapInner
     {
         get => _settings.GapInner;
@@ -103,10 +93,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
     public int MinThickness => SettingsRules.MinThickness;
 
     public int MaxThickness => SettingsRules.MaxThickness;
-
-    public int MinRadius => SettingsRules.MinRadius;
-
-    public int MaxRadius => SettingsRules.MaxRadius;
 
     public int MinGapInner => _settings.ActiveHint ? _settings.HintThickness : SettingsRules.MinGap;
 

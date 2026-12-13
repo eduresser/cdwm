@@ -210,7 +210,7 @@ public sealed class Bootstrapper : IManagerUi
             _tabBars.StackDragRequested += host.StartDrag;
 
             _panel = new TrayPanelViewModel(
-                settings, settings.DefaultTiling, ToColor(_accent.Current), _os != OsFamily.Windows10, _log.WarnTo("panel"));
+                settings, settings.DefaultTiling, ToColor(_accent.Current), _log.WarnTo("panel"));
             _panel.SettingsChanged += changed => host.Post(new SettingsChanged(changed));
             _panel.ToggleTilingRequested += () => host.Post(new TilingToggleRequested());
 

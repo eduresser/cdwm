@@ -65,9 +65,8 @@ Changes apply immediately and are saved half a second after the last change (and
 |---|---|
 | Tile current workspace | on/off for the workspace on screen |
 | New workspace behavior | Tiled (default) or Floating |
-| Active hint (focus outline) | on (default) |
+| Active hint (focus outline) | on (default); its corners follow Windows (rounded on 11, square on 10) |
 | Thickness | 1–64 px, default 2 |
-| Active border radius | 0–32 px, default 6 (used for windows that do not round their own corners) |
 | Active hint colour | follows the Windows accent colour by default, or a custom `#RRGGBB` |
 | Gap between windows | 0–500 px, default 8 (never less than the thickness while the hint is on) |
 | Extra gap at screen edges | 0–500 px, default 0 |

@@ -40,17 +40,19 @@ public class OutlineRulesTests
     }
 
     [Fact]
-    public void Window_without_standard_caption_uses_the_radius_setting_and_user_colour_wins()
+    public void Window_without_standard_caption_gets_the_windows_11_corner_and_user_colour_wins()
     {
         var chrome = Tiled() with { HasStandardCaption = false };
-        var settings = OutlineSettings.Default with { Radius = 12, Color = 0xFFFF0000 };
+        var settings = OutlineSettings.Default with { Color = 0xFFFF0000 };
 
         var ring = OutlineRules.Plan(Input(chrome, scale: 1.25, settings: settings)).First!.Value;
+        var win10 = OutlineRules.Plan(Input(chrome, OsFamily.Windows10, settings: settings)).First!.Value;
 
         Assert.Equal(3, ring.Stroke);
-        Assert.Equal(15 + 3, ring.OuterRadius);
+        Assert.Equal(10 + 3, ring.OuterRadius);
         Assert.Equal(new Rect(97, 97, 806, 606), ring.Outer);
         Assert.Equal(0xFFFF0000u, ring.Argb);
+        Assert.Equal(0, win10.OuterRadius);
     }
 
     [Fact]
@@ -90,7 +92,7 @@ public class OutlineRulesTests
     }
 
     [Fact]
-    public void Selected_group_gets_one_ring_around_its_children_with_the_fallback_radius()
+    public void Selected_group_gets_one_ring_around_its_children_with_the_windows_11_corner()
     {
         var top = new WindowId(0x200);
         var group = OutlineTarget.Group([new Rect(0, 0, 496, 500), new Rect(504, 0, 496, 500)], top);
@@ -98,7 +100,8 @@ public class OutlineRulesTests
         var plan = OutlineRules.Plan(Input(group));
 
         Assert.Equal(1, plan.Count);
-        Assert.Equal(new Ring(new Rect(-2, -2, 1004, 504), 2, 6 + 2, false, Accent, top), plan.First);
+        Assert.Equal(new Ring(new Rect(-2, -2, 1004, 504), 2, 8 + 2, false, Accent, top), plan.First);
+        Assert.Equal(0, OutlineRules.Plan(Input(group, OsFamily.Windows10)).First!.Value.OuterRadius);
     }
 
     [Fact]

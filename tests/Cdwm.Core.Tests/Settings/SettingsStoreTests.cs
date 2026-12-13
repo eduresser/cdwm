@@ -42,7 +42,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(WorkspaceBehavior.Tiled, settings.NewWorkspaceBehavior);
         Assert.True(settings.ActiveHint);
         Assert.Equal(2, settings.HintThickness);
-        Assert.Equal(6, settings.HintRadius);
         Assert.Null(settings.HintColor);
         Assert.Equal(8, settings.GapInner);
         Assert.Equal(0, settings.GapOuter);
@@ -98,7 +97,6 @@ public sealed class SettingsStoreTests : IDisposable
             {
               "newWorkspaceBehavior": "Sideways",
               "hintThickness": 0,
-              "hintRadius": 40,
               "gapInner": 600,
               "gapOuter": -3,
               "hintColor": "blue",
@@ -109,7 +107,6 @@ public sealed class SettingsStoreTests : IDisposable
         var settings = NewStore().Load();
 
         Assert.Equal(1, settings.HintThickness);
-        Assert.Equal(32, settings.HintRadius);
         Assert.Equal(500, settings.GapInner);
         Assert.Equal(0, settings.GapOuter);
         Assert.Null(settings.HintColor);
@@ -146,11 +143,12 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Unknown_keys_survive_a_save()
+    public void Unknown_keys_survive_a_save_but_the_retired_radius_is_dropped()
     {
         WriteFile("""
             {
               "futureOption": 5,
+              "hintRadius": 12,
               "gapInner": 8,
               "launch": { "terminal": "wt.exe", "shell": "pwsh" }
             }
@@ -162,6 +160,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         var saved = ReadFile();
         Assert.Equal(5, (int)saved["futureOption"]!);
+        Assert.False(saved.ContainsKey("hintRadius"));
         Assert.Equal(12, (int)saved["hintThickness"]!);
         Assert.Equal(12, (int)saved["gapInner"]!);
         Assert.Equal("pwsh", (string)saved["launch"]!["shell"]!);
