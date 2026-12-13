@@ -47,6 +47,7 @@ public partial class FlyoutWindow : FluentWindow
         InitializeComponent();
         DataContext = viewModel;
         ApplicationThemeManager.Changed += OnThemeChanged;
+        FollowSystemTheme();
     }
 
     public bool IsOpen => IsVisible;
@@ -199,7 +200,8 @@ public partial class FlyoutWindow : FluentWindow
             Dispatcher.BeginInvoke(() => Reposition(ActualHeight));
     }
 
-    private void FollowSystemTheme()
+    // App-wide: the tab bars use the same theme resources, so this also runs before the panel is ever shown.
+    public void FollowSystemTheme()
     {
         try
         {

@@ -333,6 +333,7 @@ public sealed class Bootstrapper : IManagerUi
     // A new Windows theme or accent replaces a chosen hint colour: the line follows the accent again.
     private void OnAccentChanged(uint argb)
     {
+        _flyout?.FollowSystemTheme();
         _panel?.SetAccent(ToColor(argb));
         _panel?.FollowAccent();
         if (_scene is { } scene && !_quitting)
