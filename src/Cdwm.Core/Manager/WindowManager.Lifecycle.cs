@@ -126,6 +126,7 @@ public sealed partial class WindowManager
         if (_pendingForeground == id)
         {
             _pendingForeground = null;
+            _foreground = id;
             Touch(tracked);
         }
     }
@@ -313,12 +314,12 @@ public sealed partial class WindowManager
         var tracked = Registry.Get(id);
         if (tracked is null)
         {
-            // Windows often activates a new window before reporting it shown.
-            if (_focusFilter.IsRealFocus(snapshot))
-            {
+            // Windows often activates a new window before reporting it shown, sometimes before it is even visible
+            // (Windows 10 consoles), so it cannot be judged yet: it gets the focus if it arrives as a managed window.
+            if (!snapshot.IsOwnProcess)
                 _pendingForeground = id;
+            if (_focusFilter.IsRealFocus(snapshot))
                 _foreground = id;
-            }
 
             return;
         }
@@ -328,6 +329,7 @@ public sealed partial class WindowManager
             return;
 
         _foreground = id;
+        _pendingForeground = null;
         var space = SpaceOf(tracked);
         if (space.IsMinimized(id))
             return;

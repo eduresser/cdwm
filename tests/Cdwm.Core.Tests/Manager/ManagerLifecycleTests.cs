@@ -36,6 +36,34 @@ public class ManagerLifecycleTests
     }
 
     [Fact]
+    public void A_new_window_focused_while_still_invisible_takes_the_focus_when_it_is_shown()
+    {
+        var world = new ManagerFixture();
+        world.Start(A, B);
+        world.Focus(A);
+
+        world.Focus(Window(3, style: AppStyle & ~WindowStyles.Visible));
+        Assert.Equal(A.Id, world.Manager.View.Focused);
+        world.Handle(new WindowShown(C, Desktop1));
+
+        Assert.Equal(C.Id, world.Manager.View.Focused);
+        Assert.Equal(C.Id, world.SpaceOf(C).Focus.Windows[0]);
+    }
+
+    [Fact]
+    public void A_window_focused_before_it_is_shown_does_not_take_the_focus_back_once_another_window_is_focused()
+    {
+        var world = new ManagerFixture();
+        world.Start(A, B);
+
+        world.Focus(Window(3, style: AppStyle & ~WindowStyles.Visible));
+        world.Focus(B);
+        world.Handle(new WindowShown(C, Desktop1));
+
+        Assert.Equal(B.Id, world.Manager.View.Focused);
+    }
+
+    [Fact]
     public void A_suspended_store_app_without_a_desktop_leaves_no_hole_until_it_is_shown()
     {
         var world = new ManagerFixture();
