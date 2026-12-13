@@ -12,6 +12,7 @@ internal static partial class Native
     internal const uint MONITOR_DEFAULTTONEAREST = 2;
     internal const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     internal const uint DWMWA_CLOAKED = 14;
+    internal const uint DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     internal const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     internal const uint TOKEN_QUERY = 0x0008;
     internal const int TokenElevation = 20;

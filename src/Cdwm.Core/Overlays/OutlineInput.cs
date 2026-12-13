@@ -1,4 +1,5 @@
 using Cdwm.Core.Geometry;
+using Cdwm.Core.Windows;
 
 namespace Cdwm.Core.Overlays;
 
@@ -32,7 +33,8 @@ public readonly record struct OutlineTarget(
     bool IsMinimized = false,
     bool IsMaximized = false,
     bool IsFullscreen = false,
-    bool OnCurrentDesktop = true)
+    bool OnCurrentDesktop = true,
+    CornerStyle Corner = CornerStyle.Default)
 {
     public static OutlineTarget Group(IReadOnlyList<Rect> childSlots, WindowId topmost)
     {

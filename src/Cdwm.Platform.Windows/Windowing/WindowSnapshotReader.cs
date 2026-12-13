@@ -12,6 +12,9 @@ public sealed class WindowSnapshotReader
     private const string StoreFrameClass = "ApplicationFrameWindow";
     private const string StoreFrameHost = "ApplicationFrameHost.exe";
     private const string StoreCoreWindowClass = "Windows.UI.Core.CoreWindow";
+    private const int Windows11FirstBuild = 22000;
+
+    private static readonly bool HasCornerPreference = Environment.OSVersion.Version.Build >= Windows11FirstBuild;
 
     private readonly uint _ownProcessId;
     private readonly string _ownProcessName;
@@ -102,7 +105,8 @@ public sealed class WindowSnapshotReader
             monitor,
             DeclaredLimits: null,
             elevated,
-            isOwn);
+            isOwn,
+            ReadCorner(hwnd));
     }
 
     // Tab bar labels only: titles never reach the log.
@@ -134,6 +138,15 @@ public sealed class WindowSnapshotReader
         var hr = Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_CLOAKED, &value, sizeof(uint));
         cloak = value;
         return Native.Succeeded(hr);
+    }
+
+    private static unsafe CornerStyle ReadCorner(nint hwnd)
+    {
+        if (!HasCornerPreference)
+            return CornerStyle.Default;
+        var value = 0;
+        var hr = Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, &value, sizeof(int));
+        return Native.Succeeded(hr) && Enum.IsDefined((CornerStyle)value) ? (CornerStyle)value : CornerStyle.Default;
     }
 
     private static unsafe bool TryReadFrame(nint hwnd, out Rect frame)

@@ -5,6 +5,15 @@ namespace Cdwm.Core.Windows;
 // Max is default (0x0) when the maximum is unknown.
 public readonly record struct SizeLimits(Size Min, Size Max);
 
+// The window's DWM corner preference (Windows 11); values match DWM_WINDOW_CORNER_PREFERENCE.
+public enum CornerStyle
+{
+    Default = 0,
+    DoNotRound = 1,
+    Round = 2,
+    RoundSmall = 3,
+}
+
 public sealed record WindowSnapshot(
     WindowId Id,
     string ClassName,
@@ -22,7 +31,8 @@ public sealed record WindowSnapshot(
     Rect MonitorBounds,
     SizeLimits? DeclaredLimits,
     bool? IsElevated,
-    bool IsOwnProcess)
+    bool IsOwnProcess,
+    CornerStyle Corner = CornerStyle.Default)
 {
     // Store apps run inside ApplicationFrameHost; rules must see the hosted app instead.
     public string RuleProcessName =>

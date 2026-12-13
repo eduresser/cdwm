@@ -56,6 +56,46 @@ public class OutlineRulesTests
     }
 
     [Fact]
+    public void Ring_follows_the_corner_style_each_window_asks_windows_for()
+    {
+        var small = OutlineRules.Plan(Input(Tiled() with { Corner = CornerStyle.RoundSmall })).First!.Value;
+        var square = OutlineRules.Plan(Input(Tiled() with { Corner = CornerStyle.DoNotRound })).First!.Value;
+        var round = OutlineRules.Plan(Input(Tiled() with { Corner = CornerStyle.Round })).First!.Value;
+        var smallHiDpi = OutlineRules.Plan(Input(Tiled() with { Corner = CornerStyle.RoundSmall }, scale: 1.5)).First!.Value;
+        var smallWin10 = OutlineRules.Plan(Input(Tiled() with { Corner = CornerStyle.RoundSmall }, OsFamily.Windows10)).First!.Value;
+
+        Assert.Equal(new Ring(new Rect(99, 99, 802, 602), 2, 4 + 2 - 1, false, Accent, Notepad), small);
+        Assert.Equal(0, square.OuterRadius);
+        Assert.Equal(9, round.OuterRadius);
+        Assert.Equal(6 + 3 - 1, smallHiDpi.OuterRadius);
+        Assert.Equal(0, smallWin10.OuterRadius);
+    }
+
+    [Fact]
+    public void Swap_rings_stacks_and_groups_take_their_own_corner()
+    {
+        var left = new OutlineTarget(SelectionKind.Window, new Rect(0, 0, 500, 500), new Rect(0, 0, 500, 500), new WindowId(1),
+            Corner: CornerStyle.RoundSmall);
+        var right = left with { Slot = new Rect(500, 0, 500, 500), VisibleFrame = new Rect(500, 0, 500, 500), Anchor = new WindowId(2), Corner = CornerStyle.DoNotRound };
+        var squareStack = new OutlineTarget(
+            SelectionKind.Stack, new Rect(0, 0, 600, 400), new Rect(0, 28, 600, 372), new WindowId(3), HasTabBar: true,
+            Corner: CornerStyle.DoNotRound);
+        var group = OutlineTarget.Group([new Rect(0, 0, 496, 500), new Rect(504, 0, 496, 500)], new WindowId(4)) with
+        {
+            Corner = CornerStyle.DoNotRound,
+        };
+
+        var swap = OutlineRules.Plan(Input(right) with { SwapOrigin = left });
+        var stack = OutlineRules.Plan(Input(squareStack)).First!.Value;
+
+        Assert.Equal(5, swap.First!.Value.OuterRadius);
+        Assert.Equal(0, swap.Second!.Value.OuterRadius);
+        Assert.Equal(0, stack.OuterRadius);
+        Assert.True(stack.SquareTop);
+        Assert.Equal(10, OutlineRules.Plan(Input(group)).First!.Value.OuterRadius);
+    }
+
+    [Fact]
     public void Window_spilling_over_its_slot_is_marked_where_it_is_drawn()
     {
         var spilling = new OutlineTarget(SelectionKind.Window, new Rect(0, 0, 500, 500), new Rect(0, 0, 700, 500), Notepad);

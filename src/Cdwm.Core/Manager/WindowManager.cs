@@ -493,7 +493,8 @@ public sealed partial class WindowManager
             HasTabBar: stacked && _settings.TabBar,
             IsMinimized: space.IsMinimized(tracked.Id),
             IsMaximized: space.IsMaximized(tracked.Id) && !tracked.Fullscreen,
-            IsFullscreen: space.IsMaximized(tracked.Id) && tracked.Fullscreen);
+            IsFullscreen: space.IsMaximized(tracked.Id) && tracked.Fullscreen,
+            Corner: tracked.Snapshot.Corner);
     }
 }
 
