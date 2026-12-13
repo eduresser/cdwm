@@ -174,14 +174,13 @@ public class InstallerScriptTests
     }
 
     [Fact]
-    public void Offers_a_checked_launch_through_the_task_without_blocking_silent_installs()
+    public void Starts_through_the_task_right_after_install_without_blocking_silent_installs()
     {
         var launch = Assert.Single(Entries("Run"));
         Assert.Equal(@"{sys}\schtasks.exe", launch["Filename"]);
         Assert.Equal(@"/Run /TN ""{#TaskName}""", launch["Parameters"]);
-        Assert.Equal("Launch CosmicDWM", launch["Description"]);
-        Assert.Contains("postinstall", launch["Flags"]);
-        Assert.DoesNotContain("unchecked", launch["Flags"]);
+        Assert.DoesNotContain("postinstall", launch["Flags"]);
+        Assert.Contains("nowait", launch["Flags"]);
         Assert.DoesNotContain("MsgBox(", Script);
     }
 }
