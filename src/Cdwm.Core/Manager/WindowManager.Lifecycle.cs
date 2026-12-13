@@ -57,6 +57,11 @@ public sealed partial class WindowManager
         if (CloakInterpreter.Interpret(snapshot.Cloak) == CloakMeaning.Hidden)
             return null;
 
+        // Shell-cloaked with no desktop: a suspended Store app, not a window of another desktop. It arrives again
+        // when it is shown.
+        if (CloakInterpreter.Interpret(snapshot.Cloak) == CloakMeaning.OtherDesktop && desktop is null)
+            return null;
+
         var tracked = Registry.Add(snapshot, _classifier.Classify(snapshot));
         if (tracked.Classification.Disposition == WindowDisposition.Ignore)
             return tracked;

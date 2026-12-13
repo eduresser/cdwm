@@ -36,6 +36,24 @@ public class ManagerLifecycleTests
     }
 
     [Fact]
+    public void A_suspended_store_app_without_a_desktop_leaves_no_hole_until_it_is_shown()
+    {
+        var world = new ManagerFixture();
+        var suspended = Window(9, frame: new Rect(8, 8, 600, 700), cls: "ApplicationFrameWindow", cloak: CloakState.Shell);
+        var desktops = new Dictionary<WindowId, Guid> { [A.Id] = Desktop1 };
+
+        var places = Places(world.Start([suspended, A], A.Id, desktops));
+
+        Assert.Equal(Ids(A), world.Space(Desktop1).Tree.Windows);
+        Assert.Equal(new Rect(8, 8, 1904, 1024), places[A.Id].VisibleFrame);
+        Assert.False(world.Manager.IsTracked(suspended.Id));
+
+        world.Handle(new CloakChanged(Window(9, frame: new Rect(8, 8, 600, 700), cls: "ApplicationFrameWindow"), Desktop1));
+
+        Assert.Equal(Ids(A, suspended), world.Space(Desktop1).Tree.Windows);
+    }
+
+    [Fact]
     public void A_window_sent_to_another_desktop_is_inserted_there_and_stays_tracked()
     {
         var world = new ManagerFixture();
