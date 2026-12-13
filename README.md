@@ -2,7 +2,8 @@
 
 CosmicDWM (`cdwm.exe`) brings the keyboard-driven automatic tiling of the [COSMIC](https://github.com/pop-os/cosmic-comp)
 desktop to Windows. Windows are arranged automatically on each screen, and you focus, move, swap, resize, stack and
-float them from the keyboard. It follows COSMIC's tiling with KOSMIC's refinements: size rules that respect each app's
+float them from the keyboard. It follows COSMIC's tiling with the refinements of
+[KOSMIC](https://github.com/eduresser/kosmic): size rules that respect each app's
 minimum size, geometric focus, smarter moves and a tab bar for stacks.
 
 It runs from the system tray only. It uses the real Windows virtual desktops as dynamic workspaces and never changes
@@ -41,12 +42,24 @@ those folders if you want them gone too.
 - **Tray icon**: COSMIC's tiling glyph, showing whether tiling is on for the workspace on screen. Left click opens the
   settings panel; right click opens a menu with *Open* and *Quit*. The tooltip lists anything that is not working
   fully (for example "Not elevated: administrator windows are not managed").
-- **Start menu shortcut**: starts CosmicDWM, or opens the panel if it is already running.
-- **Quit** leaves every window exactly where it is.
+- **Start menu shortcut**: opens the panel of the CosmicDWM already running. If none is running, it starts one; when
+  started without administrator rights it asks Windows to run the `CosmicDWM` logon task instead, so it comes back
+  elevated (if that is refused, it keeps running without elevation).
+- Only one CosmicDWM runs per session. `cdwm.exe --quit` closes the running one (the installer uses it before an
+  upgrade or uninstall).
+- **Quit** (tray menu, `--quit` or signing out) saves the settings and leaves every window exactly where it is.
+
+### Mouse
+
+- Dragging a tiled window shows where it will land (the drop preview); dropping it there re-arranges the layout,
+  taking precedence over Windows Snap.
+- Dragging the edge of a tiled window resizes its neighbours along with it.
+- On a stack's tab bar, click a tab to switch to it, use its close button to close that window, drag a tab off the
+  bar to take that window out of the stack, or drag the stack handle to move the whole stack.
 
 ### Settings panel
 
-Changes apply immediately and are saved automatically.
+Changes apply immediately and are saved half a second after the last change (and again on quit).
 
 | Setting | Range / default |
 |---|---|
@@ -69,7 +82,13 @@ next start:
 - `launch.terminal`, `launch.browser`, `launch.files`: replace the command started by Super+T, Super+B and Super+F
   (`null` keeps the default).
 
-A damaged file is set aside as `settings.json.bad` and CosmicDWM starts with defaults.
+A damaged file is set aside as `settings.json.bad` and CosmicDWM starts with defaults. Values out of range are
+brought back into range, and keys CosmicDWM does not know are kept when it saves.
+
+### Logs
+
+One file per day in `%LOCALAPPDATA%\CosmicDWM\logs\cdwm-yyyyMMdd.log`, at most 10 MB a day; files older than 7 days
+are deleted at start. Windows are identified by process and class name only: window titles are never logged.
 
 ## Keyboard shortcuts
 
@@ -92,8 +111,8 @@ Super is either Windows key. Only arrows are used for directions.
 | Super+Q | Close the focused window |
 | Super+Ctrl+← or ↑ / → or ↓ | Previous / next workspace; going past either end creates a temporary empty one |
 | Super+Ctrl+Shift+← or ↑ / → or ↓ | Move the window to the previous / next workspace and follow it |
-| Super+1..9 / Super+0 | Go to workspace 1–9 / the last workspace |
-| Super+Shift+1..9 / Super+Shift+0 | Move the window to workspace 1–9 / the last workspace and follow it |
+| Super+1..9 / Super+0 | Go to workspace 1–9 / the empty workspace at the end (created if the last one is in use) |
+| Super+Shift+1..9 / Super+Shift+0 | Move the window to workspace 1–9 / to the empty workspace at the end, and follow it |
 | Super+Alt+←→↑↓ | Focus the monitor in that direction |
 | Super+Shift+Alt+←→↑↓ | Move the window to the monitor in that direction and follow it |
 | Super+T / Super+B / Super+F | Open Windows Terminal / the default browser / your home folder in Explorer |
@@ -152,7 +171,7 @@ The application icon `assets/icons/cdwm.ico` is generated from the COSMIC tiling
   - `window-stack-symbolic.svg` (stack tab bar) — from [pop-os/cosmic-icons](https://github.com/pop-os/cosmic-icons),
     CC BY-SA 4.0.
 - **Tiling behaviour** ported from System76's [cosmic-comp](https://github.com/pop-os/cosmic-comp) (GPL-3.0) and
-  from KOSMIC's refinements of it.
+  from [KOSMIC](https://github.com/eduresser/kosmic)'s refinements of it.
 - **Virtual desktop interop definitions** vendored from
   [MScholtes/VirtualDesktop](https://github.com/MScholtes/VirtualDesktop) (MIT).
 
