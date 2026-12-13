@@ -132,4 +132,22 @@ public class MovePlannerTests
         Assert.Single(leaving.OfType<RunDesktopPlan>());
         Assert.Empty(leaving.OfType<PlaceWindow>());
     }
+
+    [Fact]
+    public void A_maximized_tiled_window_is_restored_into_its_slot_and_then_moved()
+    {
+        var world = new ManagerFixture(Cdwm.Core.Settings.Settings.Defaults with { GapInner = 0, ActiveHint = false });
+        var left = ManagerFixture.Window(1);
+        var right = ManagerFixture.Window(2);
+        world.Start(left, right);
+        world.Handle(new MaximizeChanged(ManagerFixture.Window(1, maximized: true)));
+        world.Focus(ManagerFixture.Window(1, maximized: true));
+
+        var moved = world.Handle(new ActionRequested(new KeyAction(ActionKind.Move, Direction.Right)));
+
+        Assert.False(world.SpaceOf(left).IsMaximized(left.Id));
+        var places = ManagerFixture.Places(moved);
+        Assert.Equal(new PlaceWindow(left.Id, new Rect(960, 0, 960, 1040), true), places[left.Id]);
+        Assert.Equal(new Rect(0, 0, 960, 1040), places[right.Id].VisibleFrame);
+    }
 }

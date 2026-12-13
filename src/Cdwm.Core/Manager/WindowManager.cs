@@ -41,6 +41,8 @@ public sealed partial class WindowManager
     private long _focusStamp;
     private bool _started;
     private OverlayScene? _lastScene;
+    private SwapSession? _swap;
+    private WindowId? _swapFocus;
     private SetTrayState? _lastTray;
 
     public WindowManager(
@@ -348,6 +350,14 @@ public sealed partial class WindowManager
             selection = TargetOf(tracked, focusedSpace);
         }
 
+        OutlineTarget? swapOrigin = null;
+        if (_swap is { IsActive: true } swap)
+        {
+            swapOrigin = NodeTarget(swap.MarkedSpace, swap.Marked);
+            selection = swap.Target is { } target ? NodeTarget(swap.TargetSpace, target) : swapOrigin;
+            scale = ScaleOf(Monitor(swap.TargetSpace.MonitorId));
+        }
+
         var stacks = new List<StackBar>();
         foreach (var (key, space) in _spaces)
         {
@@ -365,7 +375,7 @@ public sealed partial class WindowManager
         }
 
         return new OverlayScene(
-            _settings.Outline, scale, selection, null, false, _settings.TabBar, _settings.TabBarHeight, stacks, null);
+            _settings.Outline, scale, selection, swapOrigin, false, _settings.TabBar, _settings.TabBarHeight, stacks, null);
     }
 
     private OutlineTarget? TargetOf(TrackedWindow tracked, Space space)
@@ -373,7 +383,29 @@ public sealed partial class WindowManager
         if (space.Selection is Group group && space.Tree.Contains(group) && group.Children.Count > 0)
             return OutlineTarget.Group(group.Children.Select(child => child.LastRect).ToList(), tracked.Id);
 
-        var leaf = space.Tree.LeafOf(tracked.Id);
+        return LeafTarget(tracked, space, space.Tree.LeafOf(tracked.Id));
+    }
+
+    private OutlineTarget? NodeTarget(SpaceKey key, Node node)
+    {
+        if (!_spaces.TryGetValue(key, out var space) || !space.Tree.Contains(node))
+            return null;
+
+        if (node is Group group)
+        {
+            if (group.Children.Count == 0 || !group.Windows.Any())
+                return null;
+            return OutlineTarget.Group(group.Children.Select(child => child.LastRect).ToList(), group.Windows.First());
+        }
+
+        var leaf = (Leaf)node;
+        return leaf.ActiveWindow is { } window && Registry.Get(window) is { } tracked
+            ? LeafTarget(tracked, space, leaf)
+            : null;
+    }
+
+    private OutlineTarget LeafTarget(TrackedWindow tracked, Space space, Leaf? leaf)
+    {
         var stacked = leaf?.IsStack == true;
         return new OutlineTarget(
             stacked ? SelectionKind.Stack : SelectionKind.Window,
@@ -398,6 +430,12 @@ public sealed partial class WindowManager
             case ActionKind.FocusOut: WithFocused((_, space) => Selection.FocusOut(space)); break;
             case ActionKind.FocusIn: FocusIn(); break;
             case ActionKind.Move: MoveFocused(action.Direction); break;
+            case ActionKind.SwapBegin: BeginSwap(); break;
+            case ActionKind.SwapPick: SwapPick(action.Direction); break;
+            case ActionKind.SwapPickOut: SwapPickOut(); break;
+            case ActionKind.SwapPickIn: SwapPickIn(); break;
+            case ActionKind.SwapCommit: CommitSwap(); break;
+            case ActionKind.SwapCancel: _swap = null; break;
             case ActionKind.ResizeStep: ResizeFocused(action.Direction, action.AmountPx); break;
             case ActionKind.ToggleOrientation: ToggleOrientation(); break;
             case ActionKind.ToggleStacking: Restack(dissolve: false); break;
@@ -484,6 +522,8 @@ public sealed partial class WindowManager
     {
         WithFocused((tracked, space) =>
         {
+            if (space.IsMaximized(tracked.Id) && !UnmaximizeToMove(tracked, space))
+                return;
             if (FocusedNode(tracked, space) is not { } node)
                 return;
 
@@ -505,6 +545,124 @@ public sealed partial class WindowManager
                     break;
             }
         });
+    }
+
+    // Only a window that left a tiled slot goes back into it; full-screen and floating ones stay as they are.
+    private bool UnmaximizeToMove(TrackedWindow tracked, Space space)
+    {
+        var id = tracked.Id;
+        if (tracked.Fullscreen || !space.Restore.ContainsKey(id))
+            return false;
+
+        space.Unmaximize(id, AreaOf(space.Key));
+        if (space.Tree.LeafOf(id) is null)
+            return false;
+
+        _restoreFirst.Add(id);
+        Relayout(space.Key);
+        return true;
+    }
+
+    private void BeginSwap()
+    {
+        _swap = null;
+        WithFocused((tracked, space) =>
+        {
+            if (space.IsMaximized(tracked.Id))
+                return;
+            _swap = SwapSession.Begin(space, FocusedNode(tracked, space));
+            _swapFocus = tracked.Id;
+        });
+    }
+
+    // The target moves without touching the real focus; it may cross to any monitor of the current desktop.
+    private void SwapPick(Direction dir)
+    {
+        if (_swap is not { IsActive: true } swap)
+            return;
+
+        var origin = swap.Target?.LastRect ?? AreaOf(swap.TargetSpace);
+        var inside = swap.Target?.Windows.ToHashSet() ?? [];
+        var visible = new List<(WindowId Window, Space Space, Leaf Leaf)>();
+        foreach (var (key, space) in _spaces)
+        {
+            if (key.DesktopId != CurrentDesktop || Monitor(key.MonitorId) is null || !space.TilingEnabled)
+                continue;
+            foreach (var leaf in space.Tree.Root?.Leaves() ?? [])
+            {
+                if (leaf.ActiveWindow is { } window && !inside.Contains(window) && !leaf.LastRect.IsEmpty)
+                    visible.Add((window, space, leaf));
+            }
+        }
+
+        var candidates = visible
+            .OrderByDescending(v => Registry.Get(v.Window)?.FocusStamp ?? 0)
+            .Select(v => (v.Window, v.Leaf.LastRect))
+            .ToList();
+        if (GeometricFocus.Next(origin, dir, candidates) is { } next)
+        {
+            var hit = visible.First(v => v.Window == next);
+            swap.Retarget(hit.Space, hit.Leaf);
+            return;
+        }
+
+        if (Monitor(swap.TargetSpace.MonitorId) is not { } current)
+            return;
+        var beside = MonitorNavigator.Next(current.Bounds, dir, _monitors.Select(m => (m.Id, m.Bounds)).ToList());
+        if (beside is not null)
+            swap.Retarget(SpaceFor(new SpaceKey(CurrentDesktop, beside)), null);
+    }
+
+    private void SwapPickOut()
+    {
+        if (_swap is not { IsActive: true, Target: { } target } swap
+            || !_spaces.TryGetValue(swap.TargetSpace, out var space)
+            || space.Tree.ParentOf(target) is not { } parent)
+        {
+            return;
+        }
+
+        parent.FocusPath.RemoveAll(entry => ReferenceEquals(entry, target));
+        parent.FocusPath.Add(target);
+        swap.Retarget(space, parent);
+    }
+
+    private void SwapPickIn()
+    {
+        if (_swap is not { IsActive: true, Target: Group { Children.Count: > 0 } group } swap
+            || !_spaces.TryGetValue(swap.TargetSpace, out var space))
+        {
+            return;
+        }
+
+        var remembered = group.FocusPath.LastOrDefault(entry => group.Children.Contains(entry, ReferenceEqualityComparer.Instance));
+        swap.Retarget(space, remembered ?? group.Children[0]);
+    }
+
+    private void CommitSwap()
+    {
+        if (_swap is not { } swap)
+            return;
+        _swap = null;
+
+        var result = swap.Commit(SpaceFor, (window, key) =>
+        {
+            if (Registry.Get(window) is { } moved)
+                moved.Space = key;
+        });
+        if (result.Kind == SwapOutcome.Nothing)
+            return;
+
+        foreach (var key in result.Changed)
+            Relayout(key);
+
+        // Focus stays on the marked node, wherever it now lives.
+        if (_swapFocus is { } focus && Registry.Get(focus) is { Space: not null } tracked
+            && SpaceOf(tracked).Tree.LeafOf(focus) is not null)
+        {
+            Touch(tracked);
+            Emit(new FocusWindowCommand(focus));
+        }
     }
 
     private void ResizeFocused(Direction dir, int amount)
