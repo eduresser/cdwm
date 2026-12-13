@@ -105,6 +105,9 @@ public sealed class WindowSnapshotReader
             isOwn);
     }
 
+    // Tab bar labels only: titles never reach the log.
+    public static string TitleOf(WindowId id) => ReadTitle((nint)id.Value);
+
     private static unsafe string? ReadClassName(nint hwnd)
     {
         var buffer = stackalloc char[Native.MaxClassName];

@@ -21,6 +21,9 @@ public sealed class Focuser
         _log = log;
     }
 
+    // A second launch holds the foreground right the running instance needs to show its panel focused.
+    public static bool LendForegroundToAnyProcess() => Native.AllowSetForegroundWindow(Native.ASFW_ANY);
+
     public bool Focus(WindowId window)
     {
         var hwnd = (nint)window.Value;
