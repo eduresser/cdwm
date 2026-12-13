@@ -101,6 +101,7 @@
         </Grid>
 
         <Grid Style="{StaticResource Row}"
+              Visibility="{Binding ShowRadius, Converter={StaticResource Visible}}"
               ToolTip="Corner of the line around windows that draw their own frame">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -112,61 +113,36 @@
                           Value="{Binding Radius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
         </Grid>
 
-        <ui:TextBlock Margin="0,8,0,0" Text="Active hint colour" />
-        <Grid Style="{StaticResource Row}">
+        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Hint}" FontTypography="Body" Text="Follow Windows accent colour" />
-            <ui:ToggleSwitch Grid.Column="1" AutomationProperties.Name="Follow Windows accent colour"
-                             IsChecked="{Binding FollowAccent, Mode=TwoWay}" />
+            <ui:TextBlock Style="{StaticResource Label}" Text="Active hint colour" />
+            <ui:Button Grid.Column="1" Margin="0,0,4,0" Padding="6" Appearance="Transparent"
+                       Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Follow the Windows accent colour"
+                       AutomationProperties.Name="Follow the Windows accent colour" Click="OnFollowAccent"
+                       Visibility="{Binding HasCustomColor, Converter={StaticResource Visible}}" />
+            <Button Grid.Column="2" Width="48" Height="28" Padding="0" Cursor="Hand" Click="OnPickColor"
+                    ToolTip="{Binding ColorTooltip}" AutomationProperties.Name="Active hint colour">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Swatch" CornerRadius="4" Background="{Binding ColorBrush}"
+                                BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Swatch" Property="BorderThickness" Value="2" />
+                                <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
         </Grid>
-        <StackPanel Visibility="{Binding CustomColor, Converter={StaticResource Visible}}">
-            <Grid Margin="0,4,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Width="32" Height="32" CornerRadius="4" Margin="0,0,8,0"
-                        BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                        Background="{Binding ColorBrush}" />
-                <ui:TextBox Grid.Column="1" AutomationProperties.Name="Active hint colour" PlaceholderText="#RRGGBB"
-                            MaxLength="7" ClearButtonEnabled="False" KeyDown="OnColorKeyDown"
-                            Text="{Binding ColorText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
-            </Grid>
-            <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding Palette}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type panel:PaletteSwatch}">
-                        <Button Width="26" Height="26" Padding="0" Margin="1" Cursor="Hand"
-                                ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
-                                Command="{Binding DataContext.PickColorCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                CommandParameter="{Binding}">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Swatch" CornerRadius="4" Background="{Binding Brush}"
-                                            BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                        </Trigger>
-                                        <Trigger Property="IsKeyboardFocused" Value="True">
-                                            <Setter TargetName="Swatch" Property="BorderThickness" Value="2" />
-                                            <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Button.Template>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
 
         <Border Style="{StaticResource Divider}" />
 

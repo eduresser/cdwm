@@ -3,7 +3,8 @@ using Windows.UI.ViewManagement;
 
 namespace Cdwm.Platform.Windows.Overlays;
 
-// Current is 0xFFRRGGBB. Changed is posted to the context captured at construction (the UI thread when built there).
+// Current is 0xFFRRGGBB. Changed (accent or light/dark mode changed) is posted to the context captured at construction
+// (the UI thread when built there).
 public sealed class AccentColorReader : IDisposable
 {
     public const uint FallbackAccent = 0xFF0078D4;
@@ -14,6 +15,7 @@ public sealed class AccentColorReader : IDisposable
     private readonly SynchronizationContext? _context;
     private UISettings? _settings;
     private uint _current;
+    private uint _background;
 
     public AccentColorReader(ILog log)
     {
@@ -24,6 +26,7 @@ public sealed class AccentColorReader : IDisposable
         {
             _settings = new UISettings();
             _current = Read(_settings);
+            _background = Read(_settings, UIColorType.Background);
             _settings.ColorValuesChanged += OnColorValuesChanged;
         }
         catch (Exception ex)
@@ -53,19 +56,22 @@ public sealed class AccentColorReader : IDisposable
         _settings = null;
     }
 
-    private static uint Read(UISettings settings)
+    private static uint Read(UISettings settings, UIColorType type = UIColorType.Accent)
     {
-        var c = settings.GetColorValue(UIColorType.Accent);
+        var c = settings.GetColorValue(type);
         return 0xFF000000u | ((uint)c.R << 16) | ((uint)c.G << 8) | c.B;
     }
 
-    // Raised on a WinRT worker thread, also for theme-only changes.
+    // Raised on a WinRT worker thread, also when nothing CDWM uses changed.
     private void OnColorValuesChanged(UISettings sender, object args)
     {
         try
         {
             var accent = Read(sender);
-            if (Interlocked.Exchange(ref _current, accent) == accent)
+            var background = Read(sender, UIColorType.Background);
+            var sameAccent = Interlocked.Exchange(ref _current, accent) == accent;
+            var sameMode = Interlocked.Exchange(ref _background, background) == background;
+            if (sameAccent && sameMode)
                 return;
 
             if (_context is null)

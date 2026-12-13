@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Windows.Input;
 using System.Windows.Media;
 using Cdwm.Core.Settings;
 using CoreSettings = Cdwm.Core.Settings.Settings;
@@ -10,33 +8,20 @@ namespace Cdwm.App.Panel;
 // UI thread only. Every edit goes through SettingsRules so clamping and the thickness/gap coupling stay in Core.
 public sealed class TrayPanelViewModel : INotifyPropertyChanged
 {
-    private static readonly uint[] PaletteColors =
-    [
-        0xFFFFB900, 0xFFF7630C, 0xFFE81123, 0xFFE3008C, 0xFF8764B8, 0xFF0078D4, 0xFF00B7C3, 0xFF00CC6A, 0xFF10893E, 0xFF767676,
-    ];
-
     private readonly Action<string>? _log;
     private CoreSettings _settings;
     private bool _tilingOn;
     private Color _accent;
-    private string _colorText;
-    private uint _lastCustomColor;
 
-    public TrayPanelViewModel(CoreSettings settings, bool tilingOn, Color accent, Action<string>? log = null)
+    // roundedCorners: Windows 11 rounds window corners, so the radius setting means something there only.
+    public TrayPanelViewModel(CoreSettings settings, bool tilingOn, Color accent, bool roundedCorners, Action<string>? log = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         _settings = SettingsRules.Normalize(settings);
         _tilingOn = tilingOn;
         _accent = accent;
+        ShowRadius = roundedCorners;
         _log = log;
-        _lastCustomColor = _settings.HintColor ?? ToArgb(accent);
-        _colorText = Hex(EffectiveColor);
-        Palette = PaletteColors.Select(argb => new PaletteSwatch(argb, Freeze(new SolidColorBrush(FromArgb(argb))), Hex(argb))).ToArray();
-        PickColorCommand = new RelayCommand(parameter =>
-        {
-            if (parameter is PaletteSwatch swatch)
-                Apply(SettingsRules.WithHintColor(_settings, swatch.Argb), "palette colour");
-        });
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -48,9 +33,7 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
 
     public CoreSettings Settings => _settings;
 
-    public IReadOnlyList<PaletteSwatch> Palette { get; }
-
-    public ICommand PickColorCommand { get; }
+    public bool ShowRadius { get; }
 
     public bool TileCurrentWorkspace
     {
@@ -131,40 +114,18 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
 
     public double MaxGap => SettingsRules.MaxGap;
 
-    public bool FollowAccent
-    {
-        get => _settings.HintColor is null;
-        set
-        {
-            if (value == FollowAccent)
-                return;
-
-            Apply(SettingsRules.WithHintColor(_settings, value ? null : _lastCustomColor), "accent follow");
-        }
-    }
-
-    public bool CustomColor => !FollowAccent;
-
-    // Committed on Enter or focus loss; text that is not #RRGGBB snaps back to the current colour.
-    public string ColorText
-    {
-        get => _colorText;
-        set
-        {
-            if (TryParseHex(value, out var argb))
-            {
-                Apply(SettingsRules.WithHintColor(_settings, argb), "colour text");
-                return;
-            }
-
-            _colorText = Hex(EffectiveColor);
-            OnPropertyChanged(nameof(ColorText));
-        }
-    }
+    // Unset colour means the Windows accent (cosmic-comp: theme accent), shown as what is drawn.
+    public bool HasCustomColor => _settings.HintColor is not null;
 
     public Brush ColorBrush => Freeze(new SolidColorBrush(FromArgb(EffectiveColor)));
 
-    private uint EffectiveColor => _settings.HintColor ?? ToArgb(_accent);
+    public string ColorTooltip => HasCustomColor ? Hex(EffectiveColor) : "Windows accent colour";
+
+    public uint EffectiveColor => _settings.HintColor ?? ToArgb(_accent);
+
+    public void PickColor(uint argb) => Apply(SettingsRules.WithHintColor(_settings, 0xFF000000u | argb), "colour");
+
+    public void FollowAccent() => Apply(SettingsRules.WithHintColor(_settings, null), "accent follow");
 
     // External changes (Super+Y, workspace switch, settings reloaded by the manager) never echo back as edits.
     public void SetTilingOn(bool tilingOn)
@@ -196,19 +157,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         Refresh();
     }
 
-    public static bool TryParseHex(string? text, out uint argb)
-    {
-        argb = 0;
-        var value = text?.Trim();
-        if (value is not { Length: 7 } || value[0] != '#')
-            return false;
-        if (!uint.TryParse(value.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb))
-            return false;
-
-        argb = 0xFF000000u | rgb;
-        return true;
-    }
-
     private void ApplyNumber(double? value, Func<int, CoreSettings> edit, string property)
     {
         if (value is not { } number || double.IsNaN(number) || double.IsInfinity(number))
@@ -229,8 +177,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
             return;
 
         _settings = next;
-        if (next.HintColor is { } custom)
-            _lastCustomColor = custom;
         Refresh();
         try
         {
@@ -242,11 +188,7 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         }
     }
 
-    private void Refresh()
-    {
-        _colorText = Hex(EffectiveColor);
-        OnPropertyChanged(string.Empty);
-    }
+    private void Refresh() => OnPropertyChanged(string.Empty);
 
     private void Raise(Action? handler, string what)
     {
@@ -273,19 +215,4 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         brush.Freeze();
         return brush;
     }
-
-    private sealed class RelayCommand(Action<object?> execute) : ICommand
-    {
-        public event EventHandler? CanExecuteChanged
-        {
-            add { }
-            remove { }
-        }
-
-        public bool CanExecute(object? parameter) => true;
-
-        public void Execute(object? parameter) => execute(parameter);
-    }
 }
-
-public sealed record PaletteSwatch(uint Argb, Brush Brush, string Name);

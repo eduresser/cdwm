@@ -28,6 +28,7 @@ public partial class FlyoutWindow : FluentWindow
     private long _hiddenAtMs = long.MinValue / 2;
     private bool _closing;
     private bool _positioning;
+    private int _pins;
 
     public FlyoutWindow(
         TrayPanelViewModel viewModel,
@@ -49,6 +50,13 @@ public partial class FlyoutWindow : FluentWindow
     }
 
     public bool IsOpen => IsVisible;
+
+    // While pinned (a dialog of the panel is open) losing the focus does not hide the panel.
+    public IDisposable Pin()
+    {
+        _pins++;
+        return new Unpin(this);
+    }
 
     // Left click / keyboard activation of the tray icon.
     public void Toggle()
@@ -149,7 +157,8 @@ public partial class FlyoutWindow : FluentWindow
     protected override void OnDeactivated(EventArgs e)
     {
         base.OnDeactivated(e);
-        HidePanel();
+        if (_pins == 0)
+            HidePanel();
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
@@ -265,6 +274,20 @@ public partial class FlyoutWindow : FluentWindow
 
     private void Log(string what, Exception ex) =>
         _log?.Invoke($"panel: {what} failed: {ex.GetType().Name}: {ex.Message}");
+
+    private sealed class Unpin(FlyoutWindow window) : IDisposable
+    {
+        private bool _done;
+
+        public void Dispose()
+        {
+            if (_done)
+                return;
+
+            _done = true;
+            window._pins--;
+        }
+    }
 }
 
 // Physical pixels throughout.
