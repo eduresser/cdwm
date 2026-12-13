@@ -139,4 +139,32 @@ public class ManagerWorkspaceMoveTests
         Assert.Equal(Slot(world, Desktop1, B), places[B.Id].VisibleFrame);
         Assert.Equal([Key(Desktop1)], world.Manager.View.Spaces.ToList());
     }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_window_Windows_activates_on_another_desktop_gets_the_focus_and_the_outline_there(bool switchSeenFirst)
+    {
+        var world = new ManagerFixture();
+        world.Start(
+            [A, C, D], foreground: A.Id,
+            desktopOf: new Dictionary<WindowId, Guid> { [A.Id] = Desktop1, [C.Id] = Desktop2, [D.Id] = Desktop2 });
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+        world.Focus(D);
+        world.Handle(new DesktopsChanged(Layout(0), Caps));
+        world.Focus(A);
+
+        CoreEvent switched = new DesktopsChanged(Layout(1), Caps);
+        CoreEvent activated = new ForegroundChanged(C);
+        var commands = world.Handle(switchSeenFirst ? switched : activated)
+            .Concat(world.Handle(switchSeenFirst ? activated : switched)).ToList();
+
+        Assert.Equal(C.Id, world.Manager.View.Focused);
+        Assert.Equal(C.Id, world.Space(Desktop2).Focus.Windows[0]);
+        var scene = (OverlayScene)commands.OfType<UpdateOverlays>().Last().Model;
+        Assert.Equal(C.Id, scene.Selection?.Anchor);
+        Assert.Empty(commands.OfType<RunDesktopPlan>());
+        // Seen first, the switch alone cannot know which window Windows activated, so it refocuses the latest one.
+        if (!switchSeenFirst)
+            Assert.Empty(commands.OfType<FocusWindowCommand>());
+    }
 }
