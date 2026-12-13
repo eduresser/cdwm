@@ -223,17 +223,14 @@ public sealed partial class WindowManager
 
     private void OnTitleChanged(WindowSnapshot snapshot, Guid? desktop)
     {
-        var known = Registry.Get(snapshot.Id);
-        if (known is not null && !known.Unmanaged)
+        if (Registry.Get(snapshot.Id) is { Unmanaged: false } known)
         {
             known.Snapshot = snapshot;
             return;
         }
 
-        if (AppQuirks.For(snapshot.RuleProcessName).HasFlag(AppQuirk.ShowsOnTitleChange))
-            Arrive(snapshot, desktop);
-        else if (known is not null)
-            known.Snapshot = snapshot;
+        // Some apps show their window before it is ready and only then set its title: look at it again.
+        Arrive(snapshot, desktop);
     }
 
     private void OnDesktopOfWindow(WindowId id, Guid desktop)

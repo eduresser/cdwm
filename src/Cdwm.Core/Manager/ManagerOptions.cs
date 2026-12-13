@@ -5,7 +5,7 @@ public sealed record ManagerOptions(
     TimeSpan DriftDebounce,
     TimeSpan EchoWindow,
     TimeSpan StaleGrab,
-    TimeSpan SlowAppReplace,
+    TimeSpan FirstPlacementCheck,
     TimeSpan DpiReplace,
     TimeSpan DesktopSettle,
     TimeSpan ResizeFollow)
@@ -15,7 +15,7 @@ public sealed record ManagerOptions(
         DriftDebounce: TimeSpan.FromMilliseconds(120),
         EchoWindow: TimeSpan.FromSeconds(1),
         StaleGrab: TimeSpan.FromSeconds(1),
-        SlowAppReplace: TimeSpan.FromMilliseconds(400),
+        FirstPlacementCheck: TimeSpan.FromMilliseconds(400),
         DpiReplace: TimeSpan.FromMilliseconds(100),
         DesktopSettle: TimeSpan.FromMilliseconds(600),
         ResizeFollow: TimeSpan.FromMilliseconds(33));
@@ -26,7 +26,7 @@ public sealed record ManagerOptions(
         Positive(DriftDebounce, nameof(DriftDebounce));
         Positive(EchoWindow, nameof(EchoWindow));
         Positive(StaleGrab, nameof(StaleGrab));
-        Positive(SlowAppReplace, nameof(SlowAppReplace));
+        Positive(FirstPlacementCheck, nameof(FirstPlacementCheck));
         Positive(DpiReplace, nameof(DpiReplace));
         Positive(DesktopSettle, nameof(DesktopSettle));
         Positive(ResizeFollow, nameof(ResizeFollow));

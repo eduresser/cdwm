@@ -51,7 +51,7 @@ public sealed class ManagerFixture
     public ManagerFixture(CoreSettings? settings = null)
     {
         Manager = new WindowManager(
-            ManagerOptions.Default, new WindowClassifier(BuiltInRules.All, cdwmElevated: true), Time, Log, settings);
+            ManagerOptions.Default, new WindowClassifier([], cdwmElevated: true), Time, Log, settings);
     }
 
     public FakeTime Time { get; } = new();

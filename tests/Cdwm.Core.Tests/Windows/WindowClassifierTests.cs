@@ -81,16 +81,13 @@ public class WindowClassifierTests
     }
 
     [Fact]
-    public void Layered_window_is_ignored_unless_its_app_is_allow_listed()
+    public void Layered_window_is_tiled_unless_it_is_click_through()
     {
-        var layered = App() with { ExStyle = WindowExStyles.Layered };
+        var console = App("powershell.exe", "ConsoleWindowClass") with { ExStyle = WindowExStyles.Layered };
+        var overlay = App() with { ExStyle = WindowExStyles.Layered | WindowExStyles.Transparent };
 
-        Assert.Equal(ClassificationReason.Layered, Classify(layered).Reason);
-        Assert.Equal(WindowDisposition.Ignore, Classify(layered).Disposition);
-        Assert.Equal(WindowDisposition.Tile,
-            Classify(layered with { ProcessName = "Steam.exe", ClassName = "SDL_app" }).Disposition);
-        Assert.Equal(WindowDisposition.Tile,
-            Classify(layered with { ProcessName = "powershell.exe", ClassName = "ConsoleWindowClass" }).Disposition);
+        Assert.Equal(WindowDisposition.Tile, Classify(console).Disposition);
+        Assert.Equal(new Classification(WindowDisposition.Ignore, ClassificationReason.Layered, null), Classify(overlay));
     }
 
     [Fact]
@@ -116,7 +113,6 @@ public class WindowClassifierTests
     public static TheoryData<string, ClassificationReason> DialogShapes => new()
     {
         { "#32770", ClassificationReason.Dialog },
-        { "OperationStatusWindow", ClassificationReason.Dialog },
         { "modal-frame", ClassificationReason.Dialog },
         { "owned", ClassificationReason.OwnedWindow },
     };

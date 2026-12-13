@@ -171,7 +171,7 @@ public sealed partial class WindowManager
                 case TimerKind.ResizeFollow:
                     FlushFollowers();
                     break;
-                case TimerKind.SlowAppReplace:
+                case TimerKind.FirstPlacementCheck:
                 case TimerKind.DpiReplace:
                     Replace(key);
                     break;

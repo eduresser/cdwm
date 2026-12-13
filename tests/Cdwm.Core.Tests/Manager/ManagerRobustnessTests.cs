@@ -48,9 +48,13 @@ public class ManagerRobustnessTests
         var world = ExactWorld();
         world.Start(A, B);
         var start = world.Time.Now;
+
+        // The first-placement check finds both windows in place and places nothing.
+        world.Time.Advance(TimeSpan.FromMilliseconds(400));
+        Assert.Empty(world.Manager.Tick().OfType<PlaceWindow>());
         Assert.Equal(start.AddMilliseconds(1500), world.Manager.NextDue);
 
-        world.Time.Advance(TimeSpan.FromMilliseconds(1500));
+        world.Time.Advance(TimeSpan.FromMilliseconds(1100));
         Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
         Assert.Equal(start.AddMilliseconds(3000), world.Manager.NextDue);
 
@@ -62,6 +66,35 @@ public class ManagerRobustnessTests
         world.Time.Advance(TimeSpan.FromMilliseconds(120));
         Assert.Single(world.Manager.Tick().OfType<CollectReconcileSnapshot>());
         Assert.Equal(world.Time.Now.AddMilliseconds(1500), world.Manager.NextDue);
+    }
+
+    [Fact]
+    public void A_window_that_lays_itself_out_again_after_its_first_placement_is_put_back_once()
+    {
+        var world = ExactWorld();
+        world.Start(A);
+        world.Handle(new LocationChanged(A.Id, new Rect(10, 10, 1500, 900)));
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(400));
+        Assert.Equal(new Rect(0, 0, 1920, 1040), Places(world.Manager.Tick())[A.Id].VisibleFrame);
+
+        world.Handle(new LocationChanged(A.Id, new Rect(10, 10, 1500, 900)));
+        world.Time.Advance(TimeSpan.FromMilliseconds(400));
+        Assert.DoesNotContain(A.Id, Places(world.Manager.Tick()).Keys);
+    }
+
+    [Fact]
+    public void An_ignored_window_that_becomes_a_normal_window_when_its_title_changes_is_tiled()
+    {
+        var world = ExactWorld();
+        world.Start(A);
+        var early = Window(9, style: WindowStyles.Visible | WindowStyles.Popup);
+        Assert.Empty(Places(world.Handle(new WindowShown(early, Desktop1))));
+
+        var ready = Places(world.Handle(new TitleChanged(early with { Style = AppStyle }, Desktop1)));
+
+        Assert.Equal(RightHalf, ready[early.Id].VisibleFrame);
+        Assert.Equal([A.Id, early.Id], world.Space(Desktop1).Tree.Windows);
     }
 
     [Fact]

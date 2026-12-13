@@ -32,8 +32,9 @@ public sealed partial class WindowManager
     private void NotePlaced(TrackedWindow tracked, Rect rect, DateTimeOffset now)
     {
         var id = tracked.Id;
-        if (_firstPlaced.Add(id) && AppQuirks.For(tracked.Snapshot.RuleProcessName).HasFlag(AppQuirk.SlowFirstLayout))
-            _timers.Arm(new TimerKey(TimerKind.SlowAppReplace, id), now + _options.SlowAppReplace);
+        // Some apps lay themselves out again shortly after their first placement and land off their slot.
+        if (_firstPlaced.Add(id))
+            _timers.Arm(new TimerKey(TimerKind.FirstPlacementCheck, id), now + _options.FirstPlacementCheck);
 
         int? before = _placedDpi.TryGetValue(id, out var dpi) ? dpi : MonitorFor(tracked.Frame)?.Dpi;
         if (MonitorFor(rect)?.Dpi is not { } after)
@@ -49,7 +50,7 @@ public sealed partial class WindowManager
     {
         if (Registry.Get(key.Window) is not { Unmanaged: false } tracked || _gate.Applied(key.Window) is not { } rect)
             return;
-        if (key.Kind == TimerKind.DpiReplace && PlacementGate.InPlace(tracked.Frame, rect))
+        if (PlacementGate.InPlace(tracked.Frame, rect))
             return;
         _out.Force(key.Window, rect);
     }

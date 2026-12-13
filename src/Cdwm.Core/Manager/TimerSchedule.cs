@@ -7,7 +7,7 @@ public enum TimerKind
     Reconcile,
     DesktopSettle,
     StaleGrab,
-    SlowAppReplace,
+    FirstPlacementCheck,
     DpiReplace,
     ResizeFollow,
     DragDwell,

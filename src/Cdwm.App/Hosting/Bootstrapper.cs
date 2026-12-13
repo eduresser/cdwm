@@ -173,7 +173,7 @@ public sealed class Bootstrapper : IManagerUi
             _store = new SettingsStore(SettingsPath, PhysicalFileSystem.Instance, _log.WarnTo("settings"));
             var settings = _store.Load();
 
-            var classifier = new WindowClassifier(BuiltInRules.All, elevated);
+            var classifier = new WindowClassifier([], elevated);
             _manager = new WindowManager(ManagerOptions.Default, classifier, TimeProvider.System, _log, settings, elevated);
 
             // Built here so its change notifications arrive on this thread.
