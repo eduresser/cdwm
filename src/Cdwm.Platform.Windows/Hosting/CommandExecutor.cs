@@ -124,6 +124,7 @@ internal sealed class CommandExecutor
                 PostToUi("updating the tray", () => _ui.SetTrayState(tray.TilingOn, tray.Degradations));
                 break;
             case PersistSettings persist:
+                _desktops.AnimationsOn = persist.Settings.AnimationsOn;
                 PostToUi("saving settings", () => _ui.PersistSettings(persist.Settings));
                 break;
             case CollectReconcileSnapshot:

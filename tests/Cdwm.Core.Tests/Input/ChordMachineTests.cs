@@ -116,6 +116,42 @@ public class ChordMachineTests
     }
 
     [Fact]
+    public void Injected_native_workspace_shortcut_fires_nothing_and_passes_through()
+    {
+        KeyEvent[] injected =
+        [
+            new(VirtualKeys.LWin, false, true, 0),
+            new(VirtualKeys.LControl, false, true, 0),
+            new(VirtualKeys.Right, false, true, 0),
+            new(VirtualKeys.Right, true, true, 0),
+            new(VirtualKeys.LControl, true, true, 0),
+            new(VirtualKeys.LWin, true, true, 0),
+        ];
+        foreach (var e in injected)
+            Assert.Equal(KeyDecision.Pass, _machine.Handle(e));
+
+        Assert.Empty(_sink.Actions);
+        Assert.Equal(Modifiers.None, _machine.CurrentModifiers);
+        Assert.Equal(KeyDecision.Pass, Down(VirtualKeys.Right));
+    }
+
+    [Fact]
+    public void Injected_arrow_while_super_and_ctrl_are_physically_held_fires_nothing_and_passes_through()
+    {
+        Down(VirtualKeys.LWin);
+        Down(VirtualKeys.LControl);
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Right));
+        Assert.Equal(KeyDecision.Swallowed, Up(VirtualKeys.Right));
+        Assert.Equal([new KeyAction(ActionKind.NextWorkspace)], _sink.Actions);
+
+        Assert.Equal(KeyDecision.Pass, _machine.Handle(new KeyEvent(VirtualKeys.Left, false, true, 0)));
+        Assert.Equal(KeyDecision.Pass, _machine.Handle(new KeyEvent(VirtualKeys.Left, true, true, 0)));
+
+        Assert.Equal([new KeyAction(ActionKind.NextWorkspace)], _sink.Actions);
+        Assert.Equal(Modifiers.Super | Modifiers.Ctrl, _machine.CurrentModifiers);
+    }
+
+    [Fact]
     public void Swap_mode_picks_while_held_and_commits_on_release()
     {
         Down(VirtualKeys.LWin);

@@ -8,6 +8,7 @@ internal static partial class Native
     internal const uint LLKHF_UP = 0x80;
 
     internal const uint INPUT_KEYBOARD = 1;
+    internal const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     internal const uint KEYEVENTF_KEYUP = 0x0002;
 
     internal const uint WM_QUIT = 0x0012;

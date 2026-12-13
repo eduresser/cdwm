@@ -2,9 +2,11 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Cdwm.Core.Geometry;
 using Cdwm.Core.Workspaces;
+using Cdwm.Platform.Windows.Input;
 using Cdwm.Platform.Windows.Interop;
 using Cdwm.Platform.Windows.VirtualDesktops.Win10;
 using Cdwm.Platform.Windows.VirtualDesktops.Win11;
+using Cdwm.Platform.Windows.Windowing;
 
 namespace Cdwm.Platform.Windows.VirtualDesktops;
 
@@ -22,16 +24,21 @@ public sealed class VirtualDesktopService : IDisposable
     private const int E_NOINTERFACE = unchecked((int)0x80004002);
     private const int REGDB_E_CLASSNOTREG = unchecked((int)0x80040154);
 
+    private static readonly TimeSpan NativeSwitchTimeout = TimeSpan.FromSeconds(1);
+    private const int NativeSwitchPollMs = 15;
+
     private readonly int _build;
     private readonly Func<DesktopBackendKind, IVirtualDesktopBackend?> _factory;
     private readonly Action<string> _log;
     private readonly ConcurrentQueue<Action> _work = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _startLock = new();
+    private readonly ManualResetEvent _pause = new(false);
 
     private Thread? _thread;
     private volatile bool _stopping;
     private volatile DesktopCapabilities _capabilities;
+    private volatile bool _animationsOn;
     private DesktopCapabilities? _supported;
     private IVirtualDesktopBackend? _backend;
     private bool _connected;
@@ -62,6 +69,13 @@ public sealed class VirtualDesktopService : IDisposable
     public DesktopBackendKind Kind { get; }
 
     public DesktopCapabilities Capabilities => _capabilities;
+
+    // CDWM's own animation setting; Windows' "Animation effects" switch is read at each switch.
+    public bool AnimationsOn
+    {
+        get => _animationsOn;
+        set => _animationsOn = value;
+    }
 
     // Raised after every executed plan (success or failure) so the poller re-reads the layout at once.
     public event Action? LayoutMayHaveChanged;
@@ -105,6 +119,7 @@ public sealed class VirtualDesktopService : IDisposable
         }
 
         _wake.Set();
+        _pause.Set();
         if (_thread is not null && _thread != Thread.CurrentThread)
             _thread.Join(TimeSpan.FromSeconds(2));
     }
@@ -301,8 +316,12 @@ public sealed class VirtualDesktopService : IDisposable
 
             case SwitchDesktop switchTo:
                 var desktop = Resolve(switchTo.Target, created);
-                var animated = _capabilities.AnimatedSwitch;
-                Call("switch desktop", b => b.SwitchDesktop(desktop, animated));
+                if (!TrySwitchNatively(desktop))
+                {
+                    var animated = _capabilities.AnimatedSwitch;
+                    Call("switch desktop", b => b.SwitchDesktop(desktop, animated));
+                }
+
                 return created;
 
             case FocusWindow focusWindow:
@@ -312,6 +331,49 @@ public sealed class VirtualDesktopService : IDisposable
             default:
                 throw new NotSupportedException($"Unknown desktop op {op.GetType().Name}.");
         }
+    }
+
+    // False when the API switch must run: not a neighbour, animations off, input blocked or Windows did not follow.
+    private bool TrySwitchNatively(Guid desktop)
+    {
+        var windows10 = Kind == DesktopBackendKind.Windows10;
+        var animationsOn = _animationsOn && WindowAnimator.EffectsOn();
+        if (!windows10 || !animationsOn)
+            return false;
+
+        var layout = Call("read layout", b => b.ReadLayout());
+        var direction = NativeSwitch.Direction(layout.CurrentIndex, IndexOf(layout, desktop), animationsOn, windows10);
+        if (direction is not { } step)
+            return false;
+
+        if (!WorkspaceShortcutInjector.Inject(step))
+        {
+            _log("virtual desktops: native switch shortcut could not be sent, using the API switch");
+            return false;
+        }
+
+        var deadline = Environment.TickCount64 + (long)NativeSwitchTimeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline && !_stopping)
+        {
+            // A managed wait keeps the STA thread pumping while Windows plays the slide.
+            _pause.WaitOne(NativeSwitchPollMs);
+            if (Call("read layout", b => b.ReadLayout()).Current?.Id == desktop)
+                return true;
+        }
+
+        _log("virtual desktops: native switch did not arrive in time, using the API switch");
+        return false;
+    }
+
+    private static int IndexOf(DesktopLayout layout, Guid desktop)
+    {
+        for (var i = 0; i < layout.Desktops.Count; i++)
+        {
+            if (layout.Desktops[i].Id == desktop)
+                return i;
+        }
+
+        return -1;
     }
 
     private Guid? DesktopOf(WindowId window)

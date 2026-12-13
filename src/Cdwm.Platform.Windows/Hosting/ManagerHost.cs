@@ -76,7 +76,7 @@ public sealed class ManagerHost : IDisposable
 
         Monitors = new MonitorService(log);
         var reader = new WindowSnapshotReader(log.WarnTo("snapshot"));
-        _desktops = new VirtualDesktopService(log.WarnTo("desktops"));
+        _desktops = new VirtualDesktopService(log.WarnTo("desktops")) { AnimationsOn = manager.View.Settings.AnimationsOn };
         _events = new WinEventSource(log);
         _keys = new KeyActionRing(Wake);
         _keyboard = new KeyboardHookThread(keymap ?? Keymap.Default, _keys, log.WarnTo("keyboard"));
