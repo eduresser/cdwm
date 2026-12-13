@@ -8,6 +8,8 @@
     <RootNamespace>Cdwm.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\icons\cdwm.ico</ApplicationIcon>
+    <!-- Windows 10 builds without the 2023+ updates abort CET-compatible .NET processes at startup. -->
+    <CetCompat>false</CetCompat>
   </PropertyGroup>
 
   <ItemGroup>
