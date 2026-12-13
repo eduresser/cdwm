@@ -76,43 +76,43 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         set => Apply(SettingsRules.WithActiveHint(_settings, value), "active hint");
     }
 
-    public double? Thickness
+    public int Thickness
     {
         get => _settings.HintThickness;
-        set => ApplyNumber(value, v => SettingsRules.WithThickness(_settings, v), nameof(Thickness));
+        set => ApplyNumber(SettingsRules.WithThickness(_settings, value), nameof(Thickness));
     }
 
-    public double? Radius
+    public int Radius
     {
         get => _settings.HintRadius;
-        set => ApplyNumber(value, v => SettingsRules.WithRadius(_settings, v), nameof(Radius));
+        set => ApplyNumber(SettingsRules.WithRadius(_settings, value), nameof(Radius));
     }
 
-    public double? GapInner
+    public int GapInner
     {
         get => _settings.GapInner;
-        set => ApplyNumber(value, v => SettingsRules.WithGapInner(_settings, v), nameof(GapInner));
+        set => ApplyNumber(SettingsRules.WithGapInner(_settings, value), nameof(GapInner));
     }
 
-    public double? GapOuter
+    public int GapOuter
     {
         get => _settings.GapOuter;
-        set => ApplyNumber(value, v => SettingsRules.WithGapOuter(_settings, v), nameof(GapOuter));
+        set => ApplyNumber(SettingsRules.WithGapOuter(_settings, value), nameof(GapOuter));
     }
 
-    public double MinThickness => SettingsRules.MinThickness;
+    public int MinThickness => SettingsRules.MinThickness;
 
-    public double MaxThickness => SettingsRules.MaxThickness;
+    public int MaxThickness => SettingsRules.MaxThickness;
 
-    public double MinRadius => SettingsRules.MinRadius;
+    public int MinRadius => SettingsRules.MinRadius;
 
-    public double MaxRadius => SettingsRules.MaxRadius;
+    public int MaxRadius => SettingsRules.MaxRadius;
 
-    public double MinGapInner => _settings.ActiveHint ? _settings.HintThickness : SettingsRules.MinGap;
+    public int MinGapInner => _settings.ActiveHint ? _settings.HintThickness : SettingsRules.MinGap;
 
-    public double MinGap => SettingsRules.MinGap;
+    public int MinGap => SettingsRules.MinGap;
 
-    public double MaxGap => SettingsRules.MaxGap;
+    public int MaxGap => SettingsRules.MaxGap;
 
     // Unset colour means the Windows accent (cosmic-comp: theme accent), shown as what is drawn.
     public bool HasCustomColor => _settings.HintColor is not null;
@@ -157,17 +157,10 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         Refresh();
     }
 
-    private void ApplyNumber(double? value, Func<int, CoreSettings> edit, string property)
+    // The rules may clamp or couple the value, so the box is told to show what was kept.
+    private void ApplyNumber(CoreSettings next, string property)
     {
-        if (value is not { } number || double.IsNaN(number) || double.IsInfinity(number))
-        {
-            // Cleared or unparseable box: show the current value again.
-            OnPropertyChanged(property);
-            return;
-        }
-
-        var rounded = (int)Math.Clamp(Math.Round(number, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
-        Apply(edit(rounded), property);
+        Apply(next, property);
         OnPropertyChanged(property);
     }
 

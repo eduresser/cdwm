@@ -8,72 +8,105 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=panel:TrayPanelViewModel}"
              Width="360">
+    <!-- KOSMIC applet layout: one row per setting, the control on the right, sections split by lines. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
         <Style x:Key="Row" TargetType="Grid">
-            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="MinHeight" Value="44" />
         </Style>
         <Style x:Key="Label" TargetType="ui:TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,0,12,0" />
         </Style>
-        <Style x:Key="Hint" TargetType="ui:TextBlock">
+        <Style x:Key="Shortcut" TargetType="ui:TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="FontTypography" Value="Caption" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
-        <Style x:Key="Number" TargetType="ui:NumberBox">
-            <Setter Property="Width" Value="128" />
-            <Setter Property="MaxDecimalPlaces" Value="0" />
-            <Setter Property="SmallChange" Value="1" />
-            <Setter Property="LargeChange" Value="10" />
-            <Setter Property="ClearButtonEnabled" Value="False" />
-            <Setter Property="SpinButtonPlacementMode" Value="Inline" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
         <Style x:Key="Divider" TargetType="Border">
             <Setter Property="Height" Value="1" />
-            <Setter Property="Margin" Value="0,8" />
+            <Setter Property="Margin" Value="0,6" />
             <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="Segment" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Back" Background="Transparent" Padding="12,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter TargetName="Back" Property="BorderThickness" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
-    <StackPanel Margin="16,12,16,16">
+    <StackPanel Margin="16,8,16,12">
         <Grid Style="{StaticResource Row}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Label}" FontTypography="BodyStrong" Text="Tile current workspace" />
+            <ui:TextBlock Style="{StaticResource Label}" Text="Tile current workspace" />
             <ui:ToggleSwitch Grid.Column="1" AutomationProperties.Name="Tile current workspace"
                              IsChecked="{Binding TileCurrentWorkspace, Mode=TwoWay}" />
         </Grid>
 
-        <ui:TextBlock Margin="0,8,0,4" Text="New workspace behavior" />
-        <StackPanel Orientation="Horizontal">
-            <RadioButton GroupName="NewWorkspaceBehavior" Content="Tiled" MinWidth="120"
-                         IsChecked="{Binding NewWorkspacesTiled, Mode=TwoWay}" />
-            <RadioButton GroupName="NewWorkspaceBehavior" Content="Floating" MinWidth="120"
-                         IsChecked="{Binding NewWorkspacesFloating, Mode=TwoWay}" />
-        </StackPanel>
+        <Border Style="{StaticResource Divider}" />
 
-        <Grid Margin="0,12,0,0">
+        <Grid Style="{StaticResource Row}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBlock Style="{StaticResource Label}" Text="New workspace behavior" />
+            <Border Grid.Column="1" Height="32" CornerRadius="4" BorderThickness="1" ClipToBounds="True"
+                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource Segment}" GroupName="NewWorkspaceBehavior" Content="Tiled"
+                                 IsChecked="{Binding NewWorkspacesTiled, Mode=TwoWay}" />
+                    <Border Width="1" Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                    <RadioButton Style="{StaticResource Segment}" GroupName="NewWorkspaceBehavior" Content="Floating"
+                                 IsChecked="{Binding NewWorkspacesFloating, Mode=TwoWay}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Style="{StaticResource Divider}" />
+
+        <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="36" />
             </Grid.RowDefinitions>
-            <ui:TextBlock Grid.Row="0" Margin="0,2" Style="{StaticResource Hint}" Text="Navigate windows" />
-            <ui:TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Hint}" Text="Super + arrows" />
-            <ui:TextBlock Grid.Row="1" Margin="0,2" Style="{StaticResource Hint}" Text="Move window" />
-            <ui:TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Hint}" Text="Super + Shift + arrows" />
-            <ui:TextBlock Grid.Row="2" Margin="0,2" Style="{StaticResource Hint}" Text="Toggle floating window" />
-            <ui:TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Hint}" Text="Super + Shift + G" />
+            <ui:TextBlock Grid.Row="0" Style="{StaticResource Label}" Text="Navigate windows" />
+            <ui:TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Shortcut}" Text="Super + arrows" />
+            <ui:TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Move window" />
+            <ui:TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Shortcut}" Text="Super + Shift + arrows" />
+            <ui:TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Toggle floating window" />
+            <ui:TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Shortcut}" Text="Super + Shift + G" />
         </Grid>
 
         <Border Style="{StaticResource Divider}" />
@@ -88,19 +121,18 @@
                              IsChecked="{Binding ActiveHint, Mode=TwoWay}" />
         </Grid>
 
-        <Grid Style="{StaticResource Row}">
+        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Thickness" />
-            <ui:NumberBox Grid.Column="1" Style="{StaticResource Number}" AutomationProperties.Name="Thickness"
-                          IsEnabled="{Binding ActiveHint}"
-                          Minimum="{Binding MinThickness, Mode=OneWay}" Maximum="{Binding MaxThickness, Mode=OneWay}"
-                          Value="{Binding Thickness, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Thickness"
+                           Minimum="{Binding MinThickness, Mode=OneWay}" Maximum="{Binding MaxThickness, Mode=OneWay}"
+                           Value="{Binding Thickness, Mode=TwoWay}" />
         </Grid>
 
-        <Grid Style="{StaticResource Row}"
+        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}"
               Visibility="{Binding ShowRadius, Converter={StaticResource Visible}}"
               ToolTip="Corner of the line around windows that draw their own frame">
             <Grid.ColumnDefinitions>
@@ -108,9 +140,9 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Active border radius" />
-            <ui:NumberBox Grid.Column="1" Style="{StaticResource Number}" AutomationProperties.Name="Active border radius"
-                          Minimum="{Binding MinRadius, Mode=OneWay}" Maximum="{Binding MaxRadius, Mode=OneWay}"
-                          Value="{Binding Radius, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Active border radius"
+                           Minimum="{Binding MinRadius, Mode=OneWay}" Maximum="{Binding MaxRadius, Mode=OneWay}"
+                           Value="{Binding Radius, Mode=TwoWay}" />
         </Grid>
 
         <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
@@ -120,23 +152,25 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Active hint colour" />
-            <ui:Button Grid.Column="1" Margin="0,0,4,0" Padding="6" Appearance="Transparent"
+            <ui:Button Grid.Column="1" Margin="0,0,6,0" Padding="7" Appearance="Transparent"
                        Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Follow the Windows accent colour"
                        AutomationProperties.Name="Follow the Windows accent colour" Click="OnFollowAccent"
                        Visibility="{Binding HasCustomColor, Converter={StaticResource Visible}}" />
-            <Button Grid.Column="2" Width="48" Height="28" Padding="0" Cursor="Hand" Click="OnPickColor"
+            <Button Grid.Column="2" Width="76" Height="32" Padding="0" Cursor="Hand" Click="OnPickColor"
                     ToolTip="{Binding ColorTooltip}" AutomationProperties.Name="Active hint colour">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Swatch" CornerRadius="4" Background="{Binding ColorBrush}"
-                                BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                        <Border x:Name="Frame" CornerRadius="4" BorderThickness="1" Padding="3"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}">
+                            <Border CornerRadius="2" Background="{Binding ColorBrush}" />
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Swatch" Property="BorderThickness" Value="2" />
-                                <Setter TargetName="Swatch" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -152,9 +186,9 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Gap between windows" />
-            <ui:NumberBox Grid.Column="1" Style="{StaticResource Number}" AutomationProperties.Name="Gap between windows"
-                          Minimum="{Binding MinGapInner, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
-                          Value="{Binding GapInner, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Gap between windows"
+                           Minimum="{Binding MinGapInner, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
+                           Value="{Binding GapInner, Mode=TwoWay}" />
         </Grid>
 
         <Grid Style="{StaticResource Row}">
@@ -163,9 +197,9 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Extra gap at screen edges" />
-            <ui:NumberBox Grid.Column="1" Style="{StaticResource Number}" AutomationProperties.Name="Extra gap at screen edges"
-                          Minimum="{Binding MinGap, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
-                          Value="{Binding GapOuter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Extra gap at screen edges"
+                           Minimum="{Binding MinGap, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
+                           Value="{Binding GapOuter, Mode=TwoWay}" />
         </Grid>
     </StackPanel>
 </UserControl>
