@@ -205,4 +205,38 @@ public class ManagerWorkspaceMoveTests
         var scene = (OverlayScene)Assert.Single(back.OfType<UpdateOverlays>()).Model;
         Assert.Equal(A.Id, scene.Selection?.Anchor);
     }
+
+    [Fact]
+    public void Tab_bars_hide_as_a_switch_starts_and_return_when_the_switch_back_is_seen()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new ActionRequested(new KeyAction(ActionKind.ToggleStacking)));
+
+        var away = world.Handle(Next);
+        Assert.Empty(((OverlayScene)Assert.Single(away.OfType<UpdateOverlays>()).Model).Stacks);
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+        world.Focus(C);
+
+        var back = world.Handle(new ActionRequested(new KeyAction(ActionKind.PreviousWorkspace)));
+        Assert.All(back.OfType<UpdateOverlays>(), u => Assert.Empty(((OverlayScene)u.Model).Stacks));
+
+        var seen = world.Handle(new DesktopsChanged(Layout(0), Caps));
+
+        var shown = (OverlayScene)Assert.Single(seen.OfType<UpdateOverlays>()).Model;
+        Assert.Contains(A.Id, Assert.Single(shown.Stacks).Members);
+    }
+
+    [Fact]
+    public void Without_an_observed_switch_the_tab_bar_returns_after_the_timeout()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new ActionRequested(new KeyAction(ActionKind.ToggleStacking)));
+        world.Handle(Next);
+
+        world.Time.Advance(TimeSpan.FromMilliseconds(1500));
+        var back = world.Manager.Tick();
+
+        var scene = (OverlayScene)Assert.Single(back.OfType<UpdateOverlays>()).Model;
+        Assert.Contains(A.Id, Assert.Single(scene.Stacks).Members);
+    }
 }

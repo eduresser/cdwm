@@ -230,8 +230,8 @@ public sealed partial class WindowManager
             EmitDesktopPlan(plan);
     }
 
-    // Windows animates a switch for a while before the poller reports it; the outline would linger there with the
-    // old window's shape, so it stays hidden until the new desktop is seen (or the switch evidently did not happen).
+    // Windows animates a switch for a while before the poller reports it; the outline and tab bars would linger there
+    // with the old desktop's shapes, so they stay hidden until the new desktop is seen (or the switch evidently did not happen).
     private void EmitDesktopPlan(WorkspacePlan plan)
     {
         Emit(new RunDesktopPlan(plan));
@@ -485,10 +485,11 @@ public sealed partial class WindowManager
             scale = ScaleOf(Monitor(swap.TargetSpace.MonitorId));
         }
 
+        // The tab bars are not part of Windows' slide, so like the outline they leave as the switch starts.
         var stacks = new List<StackBar>();
         foreach (var (key, space) in _spaces)
         {
-            if (key.DesktopId != CurrentDesktop || space.Tree.Root is null)
+            if (_switchingFrom is not null || key.DesktopId != CurrentDesktop || space.Tree.Root is null)
                 continue;
             var monitorScale = ScaleOf(Monitor(key.MonitorId));
             foreach (var leaf in space.Tree.Root.Leaves())
