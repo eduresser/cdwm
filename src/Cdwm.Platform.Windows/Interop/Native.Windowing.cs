@@ -89,6 +89,16 @@ internal static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
 
+    internal const uint RDW_INVALIDATE = 0x0001;
+    internal const uint RDW_ERASE = 0x0004;
+    internal const uint RDW_ALLCHILDREN = 0x0080;
+    internal const uint RDW_UPDATENOW = 0x0100;
+    internal const uint RDW_FRAME = 0x0400;
+
+    [LibraryImport(User32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool RedrawWindow(nint hwnd, nint updateRect, nint updateRegion, uint flags);
+
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetWindowPlacement(nint hwnd, ref WINDOWPLACEMENT placement);

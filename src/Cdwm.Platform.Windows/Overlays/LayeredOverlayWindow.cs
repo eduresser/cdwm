@@ -153,6 +153,27 @@ public sealed class LayeredOverlayWindow : IDisposable
         return false;
     }
 
+    // Shared with the tab bar: a window shown again while Windows plays a desktop switch can stay blank on screen
+    // although it is visible and uncloaked; a full repaint brings its picture back.
+    public static void Repaint(nint hwnd, ILog log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        if (hwnd == 0)
+            return;
+
+        try
+        {
+            const uint flags = Native.RDW_INVALIDATE | Native.RDW_ERASE | Native.RDW_FRAME | Native.RDW_ALLCHILDREN
+                | Native.RDW_UPDATENOW;
+            if (!Native.RedrawWindow(hwnd, 0, 0, flags))
+                log.Warn(Area, $"repainting overlay 0x{hwnd:X} failed");
+        }
+        catch (Exception ex)
+        {
+            log.Error(Area, $"repainting overlay 0x{hwnd:X} failed", ex);
+        }
+    }
+
     // Shared with the tab bar: hides one of CDWM's own windows without touching activation or z-order.
     public static bool HideWindow(nint hwnd, ILog log)
     {

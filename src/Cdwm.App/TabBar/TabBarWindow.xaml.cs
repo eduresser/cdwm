@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Cdwm.Core.Geometry;
 using Cdwm.Core.Manager;
 using Cdwm.Core.Overlays;
@@ -36,8 +37,12 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
     // so its edges line up with the window's inner area, and leaves the top line visible.
     private const int NativeBorder = 1;
 
+    // Windows' desktop-switch overlay can swallow the first paint of a window shown while it closes.
+    private static readonly TimeSpan LateRepaint = TimeSpan.FromMilliseconds(400);
+
     private readonly ILog _log;
     private readonly HwndSource _source;
+    private readonly DispatcherTimer _repaint;
     private TabBarPlan? _plan;
     private Brush? _highlight;
     private IReadOnlyList<TabView> _tabs = [];
@@ -71,6 +76,14 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
         _source.AddHook(WndProc);
         _source.DpiChanged += OnDpiChanged;
         _source.RootVisual = this;
+
+        _repaint = new DispatcherTimer { Interval = LateRepaint };
+        _repaint.Tick += (_, _) =>
+        {
+            _repaint.Stop();
+            if (IsShown && !_disposed)
+                LayeredOverlayWindow.Repaint(Hwnd, _log);
+        };
     }
 
     public event Action<int>? TabPressed;
@@ -123,7 +136,15 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
         // Inside the window's side border lines and ending above its top one, which carries the active hint colour.
         var covering = new CoreRect(
             bar.X + NativeBorder, bar.Y, Math.Max(1, bar.Width - 2 * NativeBorder), bar.Height);
+        var wasShown = IsShown;
         IsShown = LayeredOverlayWindow.PlaceAbove(Hwnd, anchor, covering, _log);
+        if (IsShown && !wasShown)
+        {
+            LayeredOverlayWindow.Repaint(Hwnd, _log);
+            _repaint.Stop();
+            _repaint.Start();
+        }
+
         return IsShown;
     }
 
@@ -134,6 +155,7 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
             return;
 
         IsShown = false;
+        _repaint.Stop();
         LayeredOverlayWindow.HideWindow(Hwnd, _log);
     }
 
@@ -145,6 +167,7 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
         try
         {
             EndPress();
+            _repaint.Stop();
             _source.DpiChanged -= OnDpiChanged;
             _source.RemoveHook(WndProc);
             _source.Dispose();

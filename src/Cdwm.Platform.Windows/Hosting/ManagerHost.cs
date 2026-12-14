@@ -565,6 +565,7 @@ public sealed class ManagerHost : IDisposable
         };
         var produced = string.Join("; ", commands.Select(c => c switch
         {
+            UpdateOverlays { Model: OverlayScene scene } => $"UpdateOverlays(stacks {scene.Stacks.Count})",
             UpdateOverlays => "UpdateOverlays",
             PersistSettings => "PersistSettings",
             _ => c.ToString(),
