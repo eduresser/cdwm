@@ -134,9 +134,7 @@ public sealed class ChordMachine
 
     private KeyDecision KeyUp(ushort vk)
     {
-        if (_mode != Mode.Idle && vk == _modeKey)
-            EndMode();
-        else if (vk == _resizeArrow)
+        if (vk == _resizeArrow)
             StopResizeRepeat();
 
         if (!_swallowedDown[vk])
@@ -150,6 +148,14 @@ public sealed class ChordMachine
     {
         if (_swallowedDown[vk])
             return Swallow(vk);
+
+        // The mode key may come up while Super stays held: many keyboard matrices drop the
+        // arrow of a Super+letter+arrow triple, so a fresh press of it leaves the mode instead.
+        if (_mode != Mode.Idle && vk == _modeKey)
+        {
+            EndMode();
+            return Swallow(vk);
+        }
 
         switch (_mode)
         {

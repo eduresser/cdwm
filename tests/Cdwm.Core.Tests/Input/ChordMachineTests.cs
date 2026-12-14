@@ -311,15 +311,40 @@ public class ChordMachineTests
     }
 
     [Fact]
-    public void Releasing_r_ends_resize_mode_and_super_arrows_focus_again()
+    public void Releasing_r_keeps_resize_mode_while_super_is_held()
     {
         Down(VirtualKeys.LWin);
         Down(Key('R'), 0);
         Up(Key('R'), 10);
-        Down(VirtualKeys.Right, 20);
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Left, 20));
+        Up(VirtualKeys.Left, 30);
+        Assert.Equal(KeyDecision.MaskThenPass, Up(VirtualKeys.LWin, 40));
 
         Assert.Equal(
-            [new KeyAction(ActionKind.ResizeBegin), new KeyAction(ActionKind.ResizeEnd), new KeyAction(ActionKind.Focus, Direction.Right)],
+            [new KeyAction(ActionKind.ResizeBegin), Step(Direction.Left, 12), new KeyAction(ActionKind.ResizeEnd)],
+            _sink.Actions);
+    }
+
+    [Fact]
+    public void Releasing_x_keeps_swap_mode_and_pressing_x_again_commits()
+    {
+        Down(VirtualKeys.LWin);
+        Down(Key('X'));
+        Down(Key('X'));
+        Up(Key('X'));
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Left));
+        Up(VirtualKeys.Left);
+        Assert.Equal(KeyDecision.Swallowed, Down(Key('X')));
+        Assert.Equal(KeyDecision.Swallowed, Up(Key('X')));
+        Down(VirtualKeys.Right);
+
+        Assert.Equal(
+            [
+                new KeyAction(ActionKind.SwapBegin),
+                new KeyAction(ActionKind.SwapPick, Direction.Left),
+                new KeyAction(ActionKind.SwapCommit),
+                new KeyAction(ActionKind.Focus, Direction.Right),
+            ],
             _sink.Actions);
     }
 }

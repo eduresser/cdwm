@@ -99,8 +99,8 @@ Super is either Windows key. Only arrows are used for directions.
 | Super+←→↑↓ | Focus the window in that direction (never crosses the screen edge) |
 | Super+U / Super+I | Focus out (select the parent group) / focus in |
 | Super+Shift+←→↑↓ | Move the window in that direction; past the edge of the screen it moves to the neighbouring workspace |
-| Super+X (hold) | Swap mode: arrows pick the target, releasing commits, Esc cancels |
-| Super+R (hold) | Resize mode: → widens, ← narrows, ↓ heightens, ↑ shortens; holding an arrow repeats and speeds up |
+| Super+X (hold) | Swap mode: arrows pick the target, releasing Super commits, Esc cancels. X may be let go first (some keyboards drop the arrow of a three-key chord); pressing X again also commits |
+| Super+R (hold) | Resize mode: → widens, ← narrows, ↓ heightens, ↑ shortens; holding an arrow repeats and speeds up. Ends on releasing Super, Esc or pressing R again; R may be let go first |
 | Super+O | Toggle the orientation of the focused window's group |
 | Super+S | Toggle stacking (windows share one area with a tab bar) |
 | Super+Shift+S | Dissolve the stack |
