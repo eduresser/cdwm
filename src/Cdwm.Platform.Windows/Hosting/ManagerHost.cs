@@ -81,14 +81,16 @@ public sealed class ManagerHost : IDisposable
         var minimums = new MinimumProbe(log.WarnTo("minimums"));
         var reader = new WindowSnapshotReader(log.WarnTo("snapshot"), minimums);
         _desktops = new VirtualDesktopService(log.WarnTo("desktops")) { AnimationsOn = manager.View.Settings.AnimationsOn };
-        _events = new WinEventSource(log);
+        var settings = manager.View.Settings;
+        _events = new WinEventSource(log, hookCreate: settings.DisableOpenAnimation);
         _keys = new KeyActionRing(Wake);
         _keyboard = new KeyboardHookThread(keymap ?? Keymap.Default, _keys, log.WarnTo("keyboard"));
         _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
         _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log, minimums, manager.WouldManage);
         _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
         _translator = new EventTranslator(
-            reader, minimums, _desktops, manager.IsTracked, manager.IsManaged, _poller.RequestPoll, Post, log);
+            reader, minimums, _desktops, manager.IsTracked, manager.IsManaged, _poller.RequestPoll, Post,
+            settings.DisableOpenAnimation, log);
         var placer = new WindowPlacer(log);
         _animator = new WindowAnimator(placer, log);
         _minimumWorker = new MinimumProbeWorker(minimums, reader, Post, log);

@@ -147,7 +147,8 @@ public sealed class SettingsStore
             ReadInt(root["animationDuration"], d.AnimationDuration),
             ReadBool(root["taskbarAllWorkspaces"], d.TaskbarAllWorkspaces),
             ReadLaunch(root["launch"]),
-            ReadSpaces(root["spaces"]));
+            ReadSpaces(root["spaces"]),
+            ReadBool(root["disableOpenAnimation"], d.DisableOpenAnimation));
     }
 
     private static WorkspaceBehavior ReadBehavior(JsonNode? node) =>

@@ -8,6 +8,7 @@ internal static partial class Native
 
     internal const int ERROR_ACCESS_DENIED = 5;
     internal const int ERROR_INVALID_WINDOW_HANDLE = 1400;
+    internal const uint DWMWA_TRANSITIONS_FORCEDISABLED = 3;
     internal const uint DWMWA_BORDER_COLOR = 34;
     internal const uint DWMWA_COLOR_DEFAULT = 0xFFFFFFFF;
 

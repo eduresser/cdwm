@@ -167,6 +167,24 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void The_open_animation_experiment_is_off_by_default_read_from_the_file_and_never_written()
+    {
+        var store = NewStore();
+        store.Save(store.Load(), []);
+        Assert.False(ReadFile().ContainsKey("disableOpenAnimation"));
+        Assert.False(NewStore().Load().DisableOpenAnimation);
+
+        WriteFile("""{ "disableOpenAnimation": true }""");
+        var opted = NewStore();
+        var settings = opted.Load();
+        Assert.True(settings.DisableOpenAnimation);
+
+        opted.Save(SettingsRules.WithGapInner(settings, 12), []);
+        Assert.True((bool)ReadFile()["disableOpenAnimation"]!);
+        Assert.True(NewStore().Load().DisableOpenAnimation);
+    }
+
+    [Fact]
     public void Save_drops_default_flags_and_flags_of_closed_desktops()
     {
         var keyA = new SpaceKey(DesktopA, Monitor);

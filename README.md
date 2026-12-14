@@ -80,6 +80,9 @@ next start:
   own Windows choice comes back when it quits or is uninstalled. `false` leaves the taskbar as you set it.
 - `launch.terminal`, `launch.browser`, `launch.files`: replace the command started by Super+T, Super+B and Super+F
   (`null` keeps the default).
+- `disableOpenAnimation` (default `false`, experimental, never written by CosmicDWM): turns off Windows' open
+  animation on each new window, so it does not play where the app opened the window before CosmicDWM moves it. The
+  log says, per window, whether Windows accepted it and whether the window was already visible.
 
 A damaged file is set aside as `settings.json.bad` and CosmicDWM starts with defaults. Values out of range are
 brought back into range, and keys CosmicDWM does not know are kept when it saves.

@@ -14,19 +14,14 @@ public sealed class WinEventSource : IDisposable
     private const string WindowClassName = "CdwmEventSource";
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(5);
 
-    private static readonly (uint Min, uint Max)[] Ranges =
-    [
-        (Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_MINIMIZEEND),
-        (Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_NAMECHANGE),
-        (Native.EVENT_OBJECT_CLOAKED, Native.EVENT_OBJECT_UNCLOAKED),
-    ];
+    private readonly (uint Min, uint Max)[] _ranges;
 
     private static WinEventSource? s_active;
 
     private readonly ILog _log;
     private readonly Channel<RawEvent> _channel =
         Channel.CreateUnbounded<RawEvent>(new UnboundedChannelOptions { SingleReader = true });
-    private readonly nint[] _hooks = new nint[Ranges.Length];
+    private readonly nint[] _hooks;
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly object _startLock = new();
 
@@ -37,10 +32,18 @@ public sealed class WinEventSource : IDisposable
     private bool _installed;
     private volatile bool _stopping;
 
-    public WinEventSource(ILog log)
+    // Creation events are many (every child window too) and only the open-animation experiment needs them.
+    public WinEventSource(ILog log, bool hookCreate = false)
     {
         ArgumentNullException.ThrowIfNull(log);
         _log = log;
+        _ranges =
+        [
+            (Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_MINIMIZEEND),
+            (hookCreate ? Native.EVENT_OBJECT_CREATE : Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_NAMECHANGE),
+            (Native.EVENT_OBJECT_CLOAKED, Native.EVENT_OBJECT_UNCLOAKED),
+        ];
+        _hooks = new nint[_ranges.Length];
     }
 
     public ChannelReader<RawEvent> Events => _channel.Reader;
@@ -135,9 +138,9 @@ public sealed class WinEventSource : IDisposable
 
     private unsafe bool InstallHooks()
     {
-        for (var i = 0; i < Ranges.Length; i++)
+        for (var i = 0; i < _ranges.Length; i++)
         {
-            var (min, max) = Ranges[i];
+            var (min, max) = _ranges[i];
             _hooks[i] = Native.SetWinEventHook(
                 min, max, 0, &WinEventProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
             if (_hooks[i] == 0)

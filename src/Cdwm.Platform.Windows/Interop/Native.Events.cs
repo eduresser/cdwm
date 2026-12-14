@@ -12,6 +12,7 @@ internal static partial class Native
     internal const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
     internal const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
     internal const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    internal const uint EVENT_OBJECT_CREATE = 0x8000;
     internal const uint EVENT_OBJECT_DESTROY = 0x8001;
     internal const uint EVENT_OBJECT_SHOW = 0x8002;
     internal const uint EVENT_OBJECT_HIDE = 0x8003;

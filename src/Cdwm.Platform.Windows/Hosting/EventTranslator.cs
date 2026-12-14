@@ -24,6 +24,7 @@ internal sealed class EventTranslator
     private readonly Func<WindowId, bool> _isManaged;
     private readonly Action _foregroundChanged;
     private readonly Action<CoreEvent> _lateDesktop;
+    private readonly bool _disableOpenAnimation;
     private readonly ILog _log;
     private readonly Dictionary<WindowId, Shape> _shapes = [];
     private readonly HashSet<(RawEventKind, WindowId)> _seen = [];
@@ -38,6 +39,7 @@ internal sealed class EventTranslator
         Func<WindowId, bool> isManaged,
         Action foregroundChanged,
         Action<CoreEvent> lateDesktop,
+        bool disableOpenAnimation,
         ILog log)
     {
         _reader = reader;
@@ -47,6 +49,7 @@ internal sealed class EventTranslator
         _isManaged = isManaged;
         _foregroundChanged = foregroundChanged;
         _lateDesktop = lateDesktop;
+        _disableOpenAnimation = disableOpenAnimation;
         _log = log;
     }
 
@@ -121,6 +124,10 @@ internal sealed class EventTranslator
                 if (ReadTopLevel(window) is { } restored)
                     output.Add(new MinimizeEnded(restored, DesktopOf(restored)));
                 break;
+            case RawEventKind.Create:
+                if (_disableOpenAnimation)
+                    DisableOpenAnimation(window);
+                break;
             case RawEventKind.Destroy:
                 _shapes.Remove(window);
                 _minimums.Forget(window);
@@ -177,6 +184,23 @@ internal sealed class EventTranslator
         output.Add(new LocationChanged(window, frame));
         if (_dragged == window && Native.GetCursorPos(out var cursor))
             output.Add(new DragMoved(window, cursor.ToPoint()));
+    }
+
+    // Experiment: whether Windows lets another process turn off a window's open animation, and whether the creation
+    // event arrives before the window is on screen. Both answers are logged for every captioned top-level window.
+    private unsafe void DisableOpenAnimation(WindowId window)
+    {
+        var hwnd = (nint)window.Value;
+        if (!Native.IsWindow(hwnd) || Native.GetAncestor(hwnd, Native.GA_ROOT) != hwnd)
+            return;
+        if (_reader.Read(window) is not { } created || !created.Style.HasFlag(WindowStyles.Caption))
+            return;
+
+        var disabled = 1;
+        var hr = Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(int));
+        var outcome = Native.Succeeded(hr) ? "disabled" : $"not disabled (0x{hr:X8})";
+        var visible = created.Style.HasFlag(WindowStyles.Visible) ? "already visible" : "not visible yet";
+        _log.Info(Area, $"open animation of window {window} ({created.ProcessName}, {created.ClassName}) {outcome}, {visible}");
     }
 
     private WindowSnapshot? ReadAlive(WindowId window) =>

@@ -11,6 +11,8 @@ public enum WorkspaceBehavior
 }
 
 // HintColor is 0xFFRRGGBB; null follows the Windows accent. SpaceTiling is keyed by SpaceKey.ToSettingsKey().
+// DisableOpenAnimation is an experiment read from the file only and never written: it turns off Windows' open
+// animation of each new window, which plays where the app opened it before the window is moved to its slot.
 public sealed record Settings(
     WorkspaceBehavior NewWorkspaceBehavior,
     bool ActiveHint,
@@ -24,7 +26,8 @@ public sealed record Settings(
     int AnimationDuration,
     bool TaskbarAllWorkspaces,
     LaunchOverrides Launch,
-    IReadOnlyDictionary<string, bool> SpaceTiling)
+    IReadOnlyDictionary<string, bool> SpaceTiling,
+    bool DisableOpenAnimation = false)
 {
     public static Settings Defaults { get; } = new(
         WorkspaceBehavior.Tiled,
