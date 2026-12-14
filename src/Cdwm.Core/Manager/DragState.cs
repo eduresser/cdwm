@@ -47,6 +47,9 @@ internal sealed class DragState
 
     public HashSet<WindowId> Followers { get; } = [];
 
+    // Stack members waiting off screen while the grabbed member is dragged, with the slot they left.
+    public Dictionary<WindowId, Rect> Parked { get; } = [];
+
     public DateTimeOffset? LastFollow { get; set; }
 
     public bool SizeChanged(Rect observed) =>

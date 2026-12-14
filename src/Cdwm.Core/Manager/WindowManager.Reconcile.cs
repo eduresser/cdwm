@@ -13,6 +13,9 @@ public sealed partial class WindowManager
     private const int Shrunk = 48;
     private const int OverlapSlack = 4;
 
+    // Clear of the monitors with the window's shadow and invisible resize borders included.
+    private const int ParkMargin = 200;
+
     private static readonly TimeSpan TearOffWindow = TimeSpan.FromSeconds(2);
 
     private readonly Dictionary<WindowId, int> _placedDpi = [];
@@ -255,6 +258,54 @@ public sealed partial class WindowManager
 
         drag.Mode = DragMode.Move;
         ApplyDragUpdate(drag, update);
+        ParkCarried(drag);
+    }
+
+    // A stack travels whole, but Windows moves only the grabbed member: the others would show in the slot it left,
+    // so they wait off screen until the drop.
+    private void ParkCarried(DragState drag)
+    {
+        if (drag.Move is not { } move || drag.Slot is not { } slot)
+            return;
+
+        foreach (var window in move.Carried)
+        {
+            if (window == drag.Window || Registry.Get(window) is null)
+                continue;
+
+            drag.Parked[window] = slot;
+            _out.Want(window, ParkedRect(slot));
+        }
+    }
+
+    // Beside every monitor, on the side nearer the slot, so Windows keeps the window on that monitor's side.
+    private Rect ParkedRect(Rect slot)
+    {
+        var left = _monitors.Count == 0 ? slot.X : _monitors.Min(m => m.Bounds.X);
+        var right = _monitors.Count == 0 ? slot.Right : _monitors.Max(m => m.Bounds.Right);
+        var x = slot.Center.X - left <= right - slot.Center.X
+            ? left - slot.Width - ParkMargin
+            : right + ParkMargin;
+        return new Rect(x, slot.Y, slot.Width, slot.Height);
+    }
+
+    // Back to their stack's slot, or to the slot they left when the stack is no longer laid out here.
+    private void ReturnParked(DragState drag)
+    {
+        foreach (var (window, left) in drag.Parked)
+        {
+            if (Registry.Get(window) is not { Space: { } key })
+                continue;
+
+            var space = SpaceFor(key);
+            if (space.TilingEnabled && key.DesktopId == CurrentDesktop && Monitor(key.MonitorId) is not null
+                && space.Tree.LeafOf(window) is { } leaf)
+                _out.Want(window, SlotOf(space, leaf));
+            else
+                _out.Want(window, left);
+        }
+
+        drag.Parked.Clear();
     }
 
     private Rect? Overflowing(WindowId window) =>
@@ -273,6 +324,7 @@ public sealed partial class WindowManager
             _timers.Cancel(new TimerKey(TimerKind.DragDwell));
             if (_spaces.TryGetValue(drag.Space, out var moved))
                 WantSlots(moved);
+            ReturnParked(drag);
         }
 
         drag.Mode = DragMode.Floating;
@@ -374,6 +426,8 @@ public sealed partial class WindowManager
             SettleMoves(tracked, drag);
         }
 
+        ReturnParked(drag);
+
         if (_cleanupAfterDrop)
         {
             _cleanupAfterDrop = false;
@@ -390,6 +444,7 @@ public sealed partial class WindowManager
         EndDrag();
         drag.Move?.Cancel();
         drag.Resize?.Finish();
+        ReturnParked(drag);
         if (_cleanupAfterDrop)
         {
             _cleanupAfterDrop = false;

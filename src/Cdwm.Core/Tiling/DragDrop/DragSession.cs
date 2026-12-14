@@ -89,6 +89,9 @@ public sealed class DragSession
 
     public DropZone Zone => _zone;
 
+    // Every window the drag carries: the whole stack when a stack member was grabbed.
+    public IReadOnlyList<WindowId> Carried => [.. GrabbedWindows()];
+
     // Only a tiled window moved by the pointer starts a session; the caller then applies the returned update.
     public static DragSession? Start(Space space, WindowId window, DragOptions options, out DragUpdate update)
     {

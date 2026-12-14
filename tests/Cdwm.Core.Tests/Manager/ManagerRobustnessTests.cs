@@ -388,4 +388,49 @@ public class ManagerRobustnessTests
             Assert.Same(tree.LeafOf(A.Id), tree.LeafOf(C.Id));
         }
     }
+
+    private static bool OffEveryMonitor(ManagerFixture world, Rect rect) =>
+        world.Manager.MonitorList.All(m => rect.Right <= m.Bounds.X || rect.X >= m.Bounds.Right);
+
+    private static void StartMovingStack(ManagerFixture world, out IReadOnlyList<Command> moved)
+    {
+        world.Handle(new MoveSizeStarted(C.Id));
+        var frame = world.Manager.View.Windows.Get(C.Id)!.Frame;
+        moved = world.Handle(new LocationChanged(C.Id, new Rect(frame.X + 40, frame.Y + 30, frame.Width, frame.Height)));
+        Assert.Equal(DragMode.Move, world.Manager.View.DragMode);
+    }
+
+    [Fact]
+    public void Dragging_a_stack_parks_the_hidden_members_off_screen_and_drops_them_into_the_stack_s_new_slot()
+    {
+        var world = StackOfAAndCBesideB();
+        var before = world.Manager.View.Windows.Get(A.Id)!.Frame;
+
+        StartMovingStack(world, out var moved);
+
+        var parked = Places(moved)[A.Id].VisibleFrame;
+        Assert.True(OffEveryMonitor(world, parked), $"{parked} is on a monitor");
+        Assert.Equal((before.Width, before.Height), (parked.Width, parked.Height));
+
+        DragBy(world, C, 60, 40);
+
+        var stackSlot = world.Manager.View.Windows.Get(C.Id)!.Frame;
+        Assert.Equal(stackSlot, world.Manager.View.Windows.Get(A.Id)!.Frame);
+        Assert.False(OffEveryMonitor(world, stackSlot));
+    }
+
+    [Fact]
+    public void A_stack_drag_that_turns_into_a_resize_brings_the_parked_members_back()
+    {
+        var world = StackOfAAndCBesideB();
+        var before = world.Manager.View.Windows.Get(A.Id)!.Frame;
+        StartMovingStack(world, out _);
+
+        var frame = world.Manager.View.Windows.Get(C.Id)!.Frame;
+        var resized = world.Handle(new LocationChanged(C.Id, frame with { Width = frame.Width - 100 }));
+
+        Assert.Equal(DragMode.Resize, world.Manager.View.DragMode);
+        Assert.False(OffEveryMonitor(world, Places(resized)[A.Id].VisibleFrame));
+        Assert.Equal(before.Y, Places(resized)[A.Id].VisibleFrame.Y);
+    }
 }
