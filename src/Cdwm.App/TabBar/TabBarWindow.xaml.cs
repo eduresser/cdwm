@@ -34,8 +34,12 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
     private const double SeparatorHeightDip = 16;
 
     // Physical pixels: the window below has a system border line inside its frame. The bar stays inside the side lines,
-    // so its edges line up with the window's inner area, and leaves the top line visible.
+    // so its edges line up with the window's inner area.
     private const int NativeBorder = 1;
+
+    // The bar reaches this far down behind the window, so the window's rounded top corners show the bar, not the
+    // desktop. Windows 11 rounds them by 8 DIPs.
+    private const double UnderlapDip = 8;
 
     // Windows' desktop-switch overlay can swallow the first paint of a window shown while it closes.
     private static readonly TimeSpan LateRepaint = TimeSpan.FromMilliseconds(400);
@@ -133,11 +137,13 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
 
         _bar = bar;
         _anchor = anchor;
-        // Inside the window's side border lines and ending above its top one, which carries the active hint colour.
+        // Inside the window's side border lines and directly below the window, which covers the part that reaches
+        // under it; its top border line, which carries the active hint colour, stays visible.
+        var underlap = (int)Math.Round(UnderlapDip * Scale(), MidpointRounding.AwayFromZero);
         var covering = new CoreRect(
-            bar.X + NativeBorder, bar.Y, Math.Max(1, bar.Width - 2 * NativeBorder), bar.Height);
+            bar.X + NativeBorder, bar.Y, Math.Max(1, bar.Width - 2 * NativeBorder), bar.Height + underlap);
         var wasShown = IsShown;
-        IsShown = LayeredOverlayWindow.PlaceAbove(Hwnd, anchor, covering, _log);
+        IsShown = LayeredOverlayWindow.PlaceBelow(Hwnd, anchor, covering, _log);
         if (IsShown && !wasShown)
         {
             LayeredOverlayWindow.Repaint(Hwnd, _log);

@@ -105,9 +105,10 @@ public sealed class LayeredOverlayWindow : IDisposable
 
     public bool MoveToDesktop(Guid desktopId) => MoveToCurrentDesktop(_hwnd, desktopId, _log);
 
-    // Directly below anchor (never topmost).
-    private static bool PlaceBelow(nint hwnd, WindowId anchor, Rect rect, ILog log)
+    // Shared with the tab bar: directly below anchor (never topmost).
+    public static bool PlaceBelow(nint hwnd, WindowId anchor, Rect rect, ILog log)
     {
+        ArgumentNullException.ThrowIfNull(log);
         try
         {
             var flags = Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_NOOWNERZORDER;
@@ -123,31 +124,6 @@ public sealed class LayeredOverlayWindow : IDisposable
         catch (Exception ex)
         {
             log.Error(Area, $"placing overlay below 0x{anchor.Value:X} failed", ex);
-        }
-
-        return false;
-    }
-
-    // Shared with the tab bar: directly above anchor and below every window that was above it, so those still cover
-    // the overlay; never topmost.
-    public static bool PlaceAbove(nint hwnd, WindowId anchor, Rect rect, ILog log)
-    {
-        ArgumentNullException.ThrowIfNull(log);
-        try
-        {
-            var flags = Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_NOOWNERZORDER;
-            var insertAfter = InsertAbove(hwnd, anchor);
-            if (insertAfter is null)
-                flags |= Native.SWP_NOZORDER;
-
-            if (Native.SetWindowPos(hwnd, insertAfter ?? 0, rect.X, rect.Y, rect.Width, rect.Height, flags))
-                return true;
-
-            log.Warn(Area, $"placing overlay above 0x{anchor.Value:X} failed (error {Marshal.GetLastPInvokeError()})");
-        }
-        catch (Exception ex)
-        {
-            log.Error(Area, $"placing overlay above 0x{anchor.Value:X} failed", ex);
         }
 
         return false;
@@ -242,28 +218,6 @@ public sealed class LayeredOverlayWindow : IDisposable
     }
 
     // Null keeps the current z-order (already right above the anchor, or no valid anchor).
-    private static nint? InsertAbove(nint self, WindowId anchor)
-    {
-        var target = (nint)anchor.Value;
-        if (target == 0 || !Native.IsWindow(target))
-            return null;
-
-        var above = Native.GetWindow(target, Native.GW_HWNDPREV);
-
-        if (above == self)
-            return null;
-
-        // The top of the non-topmost band is right above a topmost anchor's band or right below the topmost ones.
-        if (above == 0 || IsTopmost(above) || IsTopmost(target))
-            return Native.HWND_TOP;
-
-        // "Insert after" means below: below the window above the anchor is directly above the anchor.
-        return above;
-    }
-
-    private static bool IsTopmost(nint hwnd) =>
-        ((long)Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
-
     private static nint? InsertAfter(WindowId anchor)
     {
         var hwnd = (nint)anchor.Value;
