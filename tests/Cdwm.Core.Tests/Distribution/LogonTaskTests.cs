@@ -53,7 +53,7 @@ public class LogonTaskTests
     [InlineData("ExecutionTimeLimit", "PT0S")]
     [InlineData("AllowHardTerminate", "true")]
     [InlineData("StartWhenAvailable", "false")]
-    [InlineData("Priority", "7")]
+    [InlineData("Priority", "4")]
     public void Settings_keep_it_running_forever_as_a_single_instance(string setting, string expected) =>
         Assert.Equal(expected, Value("Settings", setting));
 
