@@ -1,7 +1,7 @@
 ; Compile with: ISCC.exe /DAppVersion=x.y.z /DPublishDir=<folder holding cdwm.exe> installer\cdwm.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef PublishDir
   #define PublishDir "..\src\Cdwm.App\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"

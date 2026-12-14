@@ -156,7 +156,8 @@ dotnet test --project tests/Cdwm.Core.Tests/Cdwm.Core.Tests.csproj -c Release
 ```
 
 The same steps run in CI on every push and pull request. Release builds (the self-contained `cdwm.exe` and the
-installer) are produced on Windows by the release workflow when a `v*` tag is pushed.
+installer) are produced on Windows by the release workflow when a `v*` tag is pushed: it installs the new installer
+silently, checks the logon task and uninstalls it before attaching the installer and its SHA-256 to a GitHub release.
 
 The application icon `assets/icons/cdwm.ico` is generated from the COSMIC tiling SVG with `tools/make-ico.sh`
 (ImageMagick). It is committed; re-run the script only when the source SVG changes.

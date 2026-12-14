@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <Authors>eduresser</Authors>
     <Product>CosmicDWM</Product>
   </PropertyGroup>

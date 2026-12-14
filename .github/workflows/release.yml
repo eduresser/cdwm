@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  INNO_SETUP_VERSION: 6.7.2
+  INNO_SETUP_VERSION: 6.7.4
 
 jobs:
   release:
@@ -52,9 +52,14 @@ jobs:
           -p:Version=${{ steps.version.outputs.value }}
           -o "${{ github.workspace }}\publish"
 
-      # Inno Setup is not guaranteed on the runner image.
+      # Inno Setup is not guaranteed on the runner image, and Chocolatey lags behind its releases.
       - name: Install Inno Setup
-        run: choco install innosetup --version=${{ env.INNO_SETUP_VERSION }} -y --no-progress --allow-downgrade
+        run: |
+          $tag = "is-" + "${{ env.INNO_SETUP_VERSION }}".Replace('.', '_')
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-${{ env.INNO_SETUP_VERSION }}.exe" -OutFile $setup
+          $install = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Inno Setup installer exited with code $($install.ExitCode)" }
 
       - name: Build installer
         run: |
@@ -62,6 +67,35 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "ISCC.exe not found at $iscc" }
           & $iscc "/DAppVersion=${{ steps.version.outputs.value }}" "/DPublishDir=${{ github.workspace }}\publish" "/O${{ github.workspace }}\dist" installer\cdwm.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      # Installs, checks what a reboot depends on (the logon task), then uninstalls; a broken installer is not released.
+      - name: Smoke test installer
+        run: |
+          $setup = "${{ github.workspace }}\dist\CosmicDWM-Setup-${{ steps.version.outputs.value }}.exe"
+          $app = Join-Path $env:ProgramFiles "CosmicDWM"
+          $exe = Join-Path $app "cdwm.exe"
+
+          $install = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=install.log' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Get-Content install.log; throw "Installer exited with code $($install.ExitCode)" }
+          if (-not (Test-Path $exe)) { throw "cdwm.exe was not installed at $exe" }
+
+          $xml = (schtasks /Query /TN CosmicDWM /XML) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "Logon task CosmicDWM was not registered" }
+          $task = ([xml]$xml).Task
+          if ($task.Actions.Exec.Command -ne $exe) { throw "Logon task runs '$($task.Actions.Exec.Command)' instead of '$exe'" }
+          if (-not $task.Triggers.LogonTrigger) { throw "Logon task has no logon trigger" }
+          if ($task.Principals.Principal.RunLevel -ne 'HighestAvailable') { throw "Logon task does not run elevated" }
+          if ([int]$task.Settings.Priority -gt 4) { throw "Logon task priority $($task.Settings.Priority) starts CDWM below normal" }
+
+          $uninstall = Start-Process (Join-Path $app "unins000.exe") -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=uninstall.log' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { Get-Content uninstall.log; throw "Uninstaller exited with code $($uninstall.ExitCode)" }
+          # The uninstaller hands over to a copy of itself in %TEMP%; give it time to finish.
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Test-Path $exe) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path $exe) { throw "cdwm.exe is still present after uninstall" }
+          schtasks /Query /TN CosmicDWM 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "Logon task CosmicDWM is still registered after uninstall" }
+          $global:LASTEXITCODE = 0
 
       - name: Hash installer
         working-directory: dist
