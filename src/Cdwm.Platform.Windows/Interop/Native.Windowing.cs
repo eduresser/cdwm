@@ -8,6 +8,8 @@ internal static partial class Native
 
     internal const int ERROR_ACCESS_DENIED = 5;
     internal const int ERROR_INVALID_WINDOW_HANDLE = 1400;
+    internal const uint DWMWA_BORDER_COLOR = 34;
+    internal const uint DWMWA_COLOR_DEFAULT = 0xFFFFFFFF;
 
     internal const nint HWND_TOP = 0;
 
@@ -134,6 +136,9 @@ internal static partial class Native
 
     [LibraryImport(Dwmapi)]
     internal static partial int DwmFlush();
+
+    [LibraryImport(Dwmapi)]
+    internal static unsafe partial int DwmSetWindowAttribute(nint hwnd, uint attribute, void* value, uint size);
 
     [LibraryImport(User32, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

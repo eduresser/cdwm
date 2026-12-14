@@ -6,8 +6,8 @@ float them from the keyboard. It follows COSMIC's tiling with a few refinements:
 minimum size, geometric focus, smarter moves and a tab bar for stacks.
 
 It runs from the system tray only. It uses the real Windows virtual desktops as dynamic workspaces and never changes
-Windows' look or settings: the only things it draws are a focus outline, a tab bar on stacked windows and a drop
-preview while you drag a window, all styled after Windows 11.
+Windows' look or settings: the only things it draws are a tab bar on stacked windows and a drop preview while you drag
+a window, all styled after Windows 11. On Windows 11 it also colours the focused window's own border.
 
 ## Requirements
 
@@ -64,10 +64,9 @@ Changes apply immediately and are saved half a second after the last change (and
 |---|---|
 | Tile current workspace | on/off for the workspace on screen |
 | New workspace behavior | Tiled (default) or Floating |
-| Active hint (focus outline) | on (default); its corners follow Windows (rounded on 11, square on 10) |
-| Thickness | 1–64 px, default 2 |
-| Active hint colour | follows the Windows accent colour by default, or a custom `#RRGGBB` |
-| Gap between windows | 0–500 px, default 8 (never less than the thickness while the hint is on) |
+| Active hint | on (default); colours the focused window's own 1 px border. Windows 11 only: Windows 10 cannot colour it |
+| Active hint colour | follows the Windows accent colour by default, or a custom `#RRGGBB` (Windows 11 only) |
+| Gap between windows | 0–500 px, default 8 |
 | Extra gap at screen edges | 0–500 px, default 0 |
 
 ### Settings file

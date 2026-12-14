@@ -137,7 +137,6 @@ public sealed class SettingsStore
         return new Settings(
             ReadBehavior(root["newWorkspaceBehavior"]),
             ReadBool(root["activeHint"], d.ActiveHint),
-            ReadInt(root["hintThickness"], d.HintThickness),
             ReadColor(root["hintColor"]),
             ReadInt(root["gapInner"], d.GapInner),
             ReadInt(root["gapOuter"], d.GapOuter),
@@ -212,8 +211,8 @@ public sealed class SettingsStore
     {
         root["newWorkspaceBehavior"] = settings.NewWorkspaceBehavior.ToString();
         root["activeHint"] = settings.ActiveHint;
-        root["hintThickness"] = settings.HintThickness;
-        // The outline follows Windows' own corners now; a radius left by an older version is dropped.
+        // The hint is Windows' own window border now; the ring's size left by an older version is dropped.
+        root.Remove("hintThickness");
         root.Remove("hintRadius");
         root["hintColor"] = settings.HintColor is { } color ? HintColorMath.ToHex(color) : null;
         root["gapInner"] = settings.GapInner;

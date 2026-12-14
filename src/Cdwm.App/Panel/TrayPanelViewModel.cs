@@ -5,7 +5,7 @@ using CoreSettings = Cdwm.Core.Settings.Settings;
 
 namespace Cdwm.App.Panel;
 
-// UI thread only. Every edit goes through SettingsRules so clamping and the thickness/gap coupling stay in Core.
+// UI thread only. Every edit goes through SettingsRules so clamping stays in Core.
 public sealed class TrayPanelViewModel : INotifyPropertyChanged
 {
     private readonly Action<string>? _log;
@@ -13,8 +13,11 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
     private bool _tilingOn;
     private Color _accent;
 
-    public TrayPanelViewModel(CoreSettings settings, bool tilingOn, Color accent, Action<string>? log = null)
+    // hintAvailable is false on Windows 10, which cannot colour a window's border.
+    public TrayPanelViewModel(
+        CoreSettings settings, bool tilingOn, Color accent, Action<string>? log = null, bool hintAvailable = true)
     {
+        HintAvailable = hintAvailable;
         ArgumentNullException.ThrowIfNull(settings);
         _settings = SettingsRules.Normalize(settings);
         _tilingOn = tilingOn;
@@ -72,12 +75,6 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         set => Apply(SettingsRules.WithActiveHint(_settings, value), "active hint");
     }
 
-    public int Thickness
-    {
-        get => _settings.HintThickness;
-        set => ApplyNumber(SettingsRules.WithThickness(_settings, value), nameof(Thickness));
-    }
-
     public int GapInner
     {
         get => _settings.GapInner;
@@ -90,11 +87,7 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         set => ApplyNumber(SettingsRules.WithGapOuter(_settings, value), nameof(GapOuter));
     }
 
-    public int MinThickness => SettingsRules.MinThickness;
-
-    public int MaxThickness => SettingsRules.MaxThickness;
-
-    public int MinGapInner => _settings.ActiveHint ? _settings.HintThickness : SettingsRules.MinGap;
+    public bool HintAvailable { get; }
 
     public int MinGap => SettingsRules.MinGap;
 
@@ -143,7 +136,7 @@ public sealed class TrayPanelViewModel : INotifyPropertyChanged
         Refresh();
     }
 
-    // The rules may clamp or couple the value, so the box is told to show what was kept.
+    // The rules may clamp the value, so the box is told to show what was kept.
     private void ApplyNumber(CoreSettings next, string property)
     {
         Apply(next, property);

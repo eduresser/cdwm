@@ -1,26 +1,9 @@
 namespace Cdwm.Core.Overlays;
 
-// What a ring bitmap depends on; a ring that only moved keeps the same key and needs no new bitmap.
-public readonly record struct RingBitmapKey(int Width, int Height, int Stroke, int Radius, bool SquareTop, uint Argb)
-{
-    public static RingBitmapKey From(in Ring ring) =>
-        new(ring.Outer.Width, ring.Outer.Height, ring.Stroke, ring.OuterRadius, ring.SquareTop, ring.Argb);
-}
-
-// Output pixels are 0xAARRGGBB premultiplied, i.e. BGRA in memory, as UpdateLayeredWindow expects.
+// Drop preview pixels are 0xAARRGGBB premultiplied, i.e. BGRA in memory, as UpdateLayeredWindow expects.
 public static class RingRasterizer
 {
     private const double PreviewFillAlpha = 0.2;
-
-    public static void Rasterize(int w, int h, int stroke, int radius, bool squareTop, uint argb, Span<uint> premultiplied)
-    {
-        Validate(w, h, premultiplied);
-        if (stroke < 1)
-            throw new ArgumentOutOfRangeException(nameof(stroke), stroke, "Stroke must be at least 1 px.");
-
-        var shape = new Shape(w, h, stroke, radius, squareTop);
-        Fill(shape, argb, 0.0, premultiplied);
-    }
 
     public static void RasterizePreview(int w, int h, int radius, uint argb, Span<uint> premultiplied, int border = 2)
     {
@@ -28,7 +11,7 @@ public static class RingRasterizer
         if (border < 1)
             throw new ArgumentOutOfRangeException(nameof(border), border, "Border must be at least 1 px.");
 
-        var shape = new Shape(w, h, border, radius, squareTop: false);
+        var shape = new Shape(w, h, border, radius);
         Fill(shape, argb, PreviewFillAlpha, premultiplied);
     }
 
@@ -109,14 +92,14 @@ public static class RingRasterizer
         private readonly double _innerHalfW;
         private readonly double _innerHalfH;
 
-        public Shape(int w, int h, int stroke, int radius, bool squareTop)
+        public Shape(int w, int h, int stroke, int radius)
         {
             Width = w;
             Height = h;
             Stroke = stroke;
             var r = Math.Clamp(radius, 0, Math.Min(w, h) / 2);
             RadiusBottom = r;
-            RadiusTop = squareTop ? 0 : r;
+            RadiusTop = r;
             _cx = w / 2.0;
             _cy = h / 2.0;
             _innerHalfW = _cx - stroke;

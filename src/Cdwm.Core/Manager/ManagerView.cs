@@ -15,13 +15,12 @@ public sealed record StackBar(Rect Slot, IReadOnlyList<WindowId> Members, int Ac
     public override int GetHashCode() => HashCode.Combine(Slot, ActiveIndex, Members.Count, DesktopId);
 }
 
-// What the overlays show; the platform adds the accent colour and OS family to build the outline input.
+// What the overlays show; the platform adds the accent colour to build the outline input.
 public sealed record OverlayScene(
     OutlineSettings Outline,
     double Scale,
     OutlineTarget? Selection,
     OutlineTarget? SwapOrigin,
-    bool DragActive,
     bool TabBarEnabled,
     int TabBarHeight,
     IReadOnlyList<StackBar> Stacks,
@@ -29,7 +28,7 @@ public sealed record OverlayScene(
 {
     public bool Equals(OverlayScene? other) =>
         other is not null && Outline == other.Outline && Scale.Equals(other.Scale) && Selection == other.Selection
-        && SwapOrigin == other.SwapOrigin && DragActive == other.DragActive && TabBarEnabled == other.TabBarEnabled
+        && SwapOrigin == other.SwapOrigin && TabBarEnabled == other.TabBarEnabled
         && TabBarHeight == other.TabBarHeight && DropPreview == other.DropPreview && Stacks.SequenceEqual(other.Stacks);
 
     public override int GetHashCode() => HashCode.Combine(Outline, Selection, Stacks.Count, DropPreview);

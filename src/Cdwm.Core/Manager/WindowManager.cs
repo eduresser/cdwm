@@ -496,17 +496,14 @@ public sealed partial class WindowManager
         }
 
         return new OverlayScene(
-            _settings.Outline, scale, selection, swapOrigin, _drag is not null, _settings.TabBar, _settings.TabBarHeight,
+            _settings.Outline, scale, selection, swapOrigin, _settings.TabBar, _settings.TabBarHeight,
             stacks, _drag?.Preview);
     }
 
-    private OutlineTarget? TargetOf(TrackedWindow tracked, Space space)
-    {
-        if (space.Selection is Group group && space.Tree.Contains(group) && group.Children.Count > 0)
-            return OutlineTarget.Group(group.Children.Select(child => child.LastRect).ToList(), tracked.Id);
-
-        return LeafTarget(tracked, space, space.Tree.LeafOf(tracked.Id));
-    }
+    private static OutlineTarget TargetOf(TrackedWindow tracked, Space space) =>
+        space.Selection is Group group && space.Tree.Contains(group) && group.Windows.Any()
+            ? OutlineTarget.Group(tracked.Id, group.Windows)
+            : OutlineTarget.Window(tracked.Id);
 
     private OutlineTarget? NodeTarget(SpaceKey key, Node node)
     {
@@ -514,32 +511,11 @@ public sealed partial class WindowManager
             return null;
 
         if (node is Group group)
-        {
-            if (group.Children.Count == 0 || !group.Windows.Any())
-                return null;
-            return OutlineTarget.Group(group.Children.Select(child => child.LastRect).ToList(), group.Windows.First());
-        }
+            return group.Windows.Any() ? OutlineTarget.Group(group.Windows.First(), group.Windows) : null;
 
-        var leaf = (Leaf)node;
-        return leaf.ActiveWindow is { } window && Registry.Get(window) is { } tracked
-            ? LeafTarget(tracked, space, leaf)
+        return ((Leaf)node).ActiveWindow is { } window && Registry.Get(window) is not null
+            ? OutlineTarget.Window(window)
             : null;
-    }
-
-    private OutlineTarget LeafTarget(TrackedWindow tracked, Space space, Leaf? leaf)
-    {
-        var stacked = leaf?.IsStack == true;
-        return new OutlineTarget(
-            stacked ? SelectionKind.Stack : SelectionKind.Window,
-            leaf?.LastRect,
-            tracked.Frame,
-            tracked.Id,
-            HasStandardCaption: tracked.Snapshot.Style.HasFlag(WindowStyles.Caption),
-            HasTabBar: stacked && _settings.TabBar,
-            IsMinimized: space.IsMinimized(tracked.Id),
-            IsMaximized: space.IsMaximized(tracked.Id) && !tracked.Fullscreen,
-            IsFullscreen: space.IsMaximized(tracked.Id) && tracked.Fullscreen,
-            Corner: tracked.Snapshot.Corner);
     }
 }
 

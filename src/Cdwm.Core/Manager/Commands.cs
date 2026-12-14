@@ -25,7 +25,7 @@ public sealed record SetMaximized(WindowId Window, bool Maximized) : Command;
 
 public sealed record RunDesktopPlan(WorkspacePlan Plan) : Command;
 
-// Overlays has no single scene type yet (outline plan, tab bars and drop preview are separate); the manager fills it.
+// Overlays has no single scene type yet (border plan, tab bars and drop preview are separate); the manager fills it.
 public sealed record UpdateOverlays(object Model) : Command;
 
 // The manager owns the settings, so the launcher receives the overrides with the kind.

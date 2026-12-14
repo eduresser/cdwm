@@ -189,7 +189,6 @@ public class ManagerWorkspaceMoveTests
 
         var shown = (OverlayScene)Assert.Single(switched.OfType<UpdateOverlays>()).Model;
         Assert.Equal(C.Id, shown.Selection?.Anchor);
-        Assert.Equal(Slot(world, Desktop2, C), shown.Selection?.Slot);
     }
 
     [Fact]
@@ -205,6 +204,5 @@ public class ManagerWorkspaceMoveTests
 
         var scene = (OverlayScene)Assert.Single(back.OfType<UpdateOverlays>()).Model;
         Assert.Equal(A.Id, scene.Selection?.Anchor);
-        Assert.Equal(Slot(world, Desktop1, A), scene.Selection?.Slot);
     }
 }

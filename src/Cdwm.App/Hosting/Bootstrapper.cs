@@ -44,12 +44,15 @@ public sealed class Bootstrapper : IManagerUi
             ? OsFamily.Windows11
             : OsFamily.Windows10;
 
+    // Windows 11 can colour a window's own border; Windows 10 cannot, so it shows no hint.
+    private readonly bool _nativeBorder = Environment.OSVersion.Version.Build >= Windows11FirstBuild;
+
     private SingleInstance? _instance;
     private SettingsStore? _store;
     private WindowManager? _manager;
     private ManagerHost? _host;
     private AccentColorReader? _accent;
-    private OutlinePresenter? _outline;
+    private NativeBorderPresenter? _border;
     private DropPreviewPresenter? _preview;
     private TabBarPresenter? _tabBars;
     private TrayPanelViewModel? _panel;
@@ -154,7 +157,7 @@ public sealed class Bootstrapper : IManagerUi
     {
         _scene = null;
         _titleTimer?.Stop();
-        Guard("hiding the outline", () => _outline?.Hide());
+        Guard("hiding the outline", () => _border?.Hide());
         Guard("hiding the tab bars", () => _tabBars?.HideAll());
         Guard("hiding the drop preview", () => _preview?.Hide());
     }
@@ -197,7 +200,8 @@ public sealed class Bootstrapper : IManagerUi
             // Built here so its change notifications arrive on this thread.
             _accent = new AccentColorReader(_log);
             _accent.Changed += OnAccentChanged;
-            _outline = new OutlinePresenter(_log);
+            if (_nativeBorder)
+                _border = new NativeBorderPresenter(_log);
             _preview = new DropPreviewPresenter(_log);
             _tabBars = new TabBarPresenter(_log);
             _saveTimer = Timer(SaveDelay, SaveNow);
@@ -212,7 +216,8 @@ public sealed class Bootstrapper : IManagerUi
             _tabBars.StackDragRequested += host.StartDrag;
 
             _panel = new TrayPanelViewModel(
-                settings, settings.DefaultTiling, ToColor(_accent.Current), _log.WarnTo("panel"));
+                settings, settings.DefaultTiling, ToColor(_accent.Current), _log.WarnTo("panel"),
+                hintAvailable: _nativeBorder);
             _panel.SettingsChanged += changed => host.Post(new SettingsChanged(changed));
             _panel.ToggleTilingRequested += () => host.Post(new TilingToggleRequested());
 
@@ -308,9 +313,8 @@ public sealed class Bootstrapper : IManagerUi
     private void ShowOutline(OverlayScene scene) => Guard("updating the outline", () =>
     {
         var input = new OutlineInput(
-            scene.Outline, _accent?.Current ?? AccentColorReader.FallbackAccent, _os, scene.Scale, scene.Selection,
-            scene.SwapOrigin, scene.DragActive);
-        _outline?.Apply(OutlineRules.Plan(in input));
+            scene.Outline, _accent?.Current ?? AccentColorReader.FallbackAccent, scene.Selection, scene.SwapOrigin);
+        _border?.Apply(BorderRules.Plan(in input));
     });
 
     private void ShowTabBars(OverlayScene scene) => Guard("updating the tab bars", () =>
@@ -415,11 +419,11 @@ public sealed class Bootstrapper : IManagerUi
         HideOverlays();
         Guard("closing the overlays", () =>
         {
-            _outline?.Dispose();
+            _border?.Dispose();
             _preview?.Dispose();
             _tabBars?.Dispose();
         });
-        _outline = null;
+        _border = null;
         _preview = null;
         _tabBars = null;
 

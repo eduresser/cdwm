@@ -14,7 +14,6 @@ public enum WorkspaceBehavior
 public sealed record Settings(
     WorkspaceBehavior NewWorkspaceBehavior,
     bool ActiveHint,
-    int HintThickness,
     uint? HintColor,
     int GapInner,
     int GapOuter,
@@ -30,7 +29,6 @@ public sealed record Settings(
     public static Settings Defaults { get; } = new(
         WorkspaceBehavior.Tiled,
         ActiveHint: true,
-        HintThickness: 2,
         HintColor: null,
         GapInner: 8,
         GapOuter: 0,
@@ -50,5 +48,5 @@ public sealed record Settings(
 
     public bool AnimationsOn => Animations && AnimationDuration > 0;
 
-    public OutlineSettings Outline => new(ActiveHint, HintThickness, HintColor);
+    public OutlineSettings Outline => new(ActiveHint, HintColor);
 }

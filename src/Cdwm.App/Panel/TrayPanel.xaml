@@ -109,61 +109,52 @@
             <ui:TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource Shortcut}" Text="Super + Shift + G" />
         </Grid>
 
-        <Border Style="{StaticResource Divider}" />
+        <StackPanel Visibility="{Binding HintAvailable, Converter={StaticResource Visible}}">
+            <Border Style="{StaticResource Divider}" />
 
-        <Grid Style="{StaticResource Row}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Label}" Text="Active hint" />
-            <ui:ToggleSwitch Grid.Column="1" AutomationProperties.Name="Active hint"
-                             IsChecked="{Binding ActiveHint, Mode=TwoWay}" />
-        </Grid>
+            <Grid Style="{StaticResource Row}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBlock Style="{StaticResource Label}" Text="Active hint" />
+                <ui:ToggleSwitch Grid.Column="1" AutomationProperties.Name="Active hint"
+                                 IsChecked="{Binding ActiveHint, Mode=TwoWay}" />
+            </Grid>
 
-        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Label}" Text="Thickness" />
-            <panel:Stepper Grid.Column="1" AutomationProperties.Name="Thickness"
-                           Minimum="{Binding MinThickness, Mode=OneWay}" Maximum="{Binding MaxThickness, Mode=OneWay}"
-                           Value="{Binding Thickness, Mode=TwoWay}" />
-        </Grid>
-
-        <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ui:TextBlock Style="{StaticResource Label}" Text="Active hint colour" />
-            <ui:Button Grid.Column="1" Margin="0,0,6,0" Padding="7" Appearance="Transparent"
-                       Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Follow the Windows accent colour"
-                       AutomationProperties.Name="Follow the Windows accent colour" Click="OnFollowAccent"
-                       Visibility="{Binding HasCustomColor, Converter={StaticResource Visible}}" />
-            <Button Grid.Column="2" Width="76" Height="32" Padding="0" Cursor="Hand" Click="OnPickColor"
-                    ToolTip="{Binding ColorTooltip}" AutomationProperties.Name="Active hint colour">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Frame" CornerRadius="4" BorderThickness="1" Padding="3"
-                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                Background="{DynamicResource ControlFillColorDefaultBrush}">
-                            <Border CornerRadius="2" Background="{Binding ColorBrush}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-        </Grid>
+            <Grid Style="{StaticResource Row}" IsEnabled="{Binding ActiveHint}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:TextBlock Style="{StaticResource Label}" Text="Active hint colour" />
+                <ui:Button Grid.Column="1" Margin="0,0,6,0" Padding="7" Appearance="Transparent"
+                           Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="Follow the Windows accent colour"
+                           AutomationProperties.Name="Follow the Windows accent colour" Click="OnFollowAccent"
+                           Visibility="{Binding HasCustomColor, Converter={StaticResource Visible}}" />
+                <Button Grid.Column="2" Width="76" Height="32" Padding="0" Cursor="Hand" Click="OnPickColor"
+                        ToolTip="{Binding ColorTooltip}" AutomationProperties.Name="Active hint colour">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Frame" CornerRadius="4" BorderThickness="1" Padding="3"
+                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                    Background="{DynamicResource ControlFillColorDefaultBrush}">
+                                <Border CornerRadius="2" Background="{Binding ColorBrush}" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Grid>
+        </StackPanel>
 
         <Border Style="{StaticResource Divider}" />
 
@@ -174,7 +165,7 @@
             </Grid.ColumnDefinitions>
             <ui:TextBlock Style="{StaticResource Label}" Text="Gap between windows" />
             <panel:Stepper Grid.Column="1" AutomationProperties.Name="Gap between windows"
-                           Minimum="{Binding MinGapInner, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
+                           Minimum="{Binding MinGap, Mode=OneWay}" Maximum="{Binding MaxGap, Mode=OneWay}"
                            Value="{Binding GapInner, Mode=TwoWay}" />
         </Grid>
 

@@ -19,7 +19,6 @@ public sealed class LayeredOverlayWindow : IDisposable
     private static bool s_classRegistered;
 
     private readonly ILog _log;
-    private readonly bool _aboveAnchor;
     private readonly string _name;
     private nint _hwnd;
     private nint _memoryDc;
@@ -29,13 +28,12 @@ public sealed class LayeredOverlayWindow : IDisposable
     private int _width;
     private int _height;
 
-    // aboveAnchor: directly above the anchor in z-order instead of directly below it.
-    public LayeredOverlayWindow(ILog log, string name, bool aboveAnchor = false)
+    // Sits directly below its anchor in z-order.
+    public LayeredOverlayWindow(ILog log, string name)
     {
         ArgumentNullException.ThrowIfNull(log);
         _log = log;
         _name = name;
-        _aboveAnchor = aboveAnchor;
         _hwnd = Create();
     }
 
@@ -65,10 +63,7 @@ public sealed class LayeredOverlayWindow : IDisposable
                 }
             }
 
-            var placed = _aboveAnchor
-                ? PlaceAbove(_hwnd, anchor, rect, _log, overOwnWindows: true)
-                : PlaceBelow(_hwnd, anchor, rect, _log);
-            if (!placed)
+            if (!PlaceBelow(_hwnd, anchor, rect, _log))
             {
                 Hide();
                 return false;
@@ -134,15 +129,14 @@ public sealed class LayeredOverlayWindow : IDisposable
     }
 
     // Shared with the tab bar: directly above anchor and below every window that was above it, so those still cover
-    // the overlay; never topmost. overOwnWindows also keeps it above CDWM's other windows already sitting on the
-    // anchor, so the outline stays over the tab bar.
-    public static bool PlaceAbove(nint hwnd, WindowId anchor, Rect rect, ILog log, bool overOwnWindows = false)
+    // the overlay; never topmost.
+    public static bool PlaceAbove(nint hwnd, WindowId anchor, Rect rect, ILog log)
     {
         ArgumentNullException.ThrowIfNull(log);
         try
         {
             var flags = Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW | Native.SWP_NOOWNERZORDER;
-            var insertAfter = InsertAbove(hwnd, anchor, overOwnWindows);
+            var insertAfter = InsertAbove(hwnd, anchor);
             if (insertAfter is null)
                 flags |= Native.SWP_NOZORDER;
 
@@ -227,18 +221,13 @@ public sealed class LayeredOverlayWindow : IDisposable
     }
 
     // Null keeps the current z-order (already right above the anchor, or no valid anchor).
-    private static nint? InsertAbove(nint self, WindowId anchor, bool overOwnWindows)
+    private static nint? InsertAbove(nint self, WindowId anchor)
     {
         var target = (nint)anchor.Value;
         if (target == 0 || !Native.IsWindow(target))
             return null;
 
         var above = Native.GetWindow(target, Native.GW_HWNDPREV);
-        while (overOwnWindows && above != 0 && above != self && IsOwnWindow(above))
-        {
-            target = above;
-            above = Native.GetWindow(target, Native.GW_HWNDPREV);
-        }
 
         if (above == self)
             return null;
@@ -250,9 +239,6 @@ public sealed class LayeredOverlayWindow : IDisposable
         // "Insert after" means below: below the window above the anchor is directly above the anchor.
         return above;
     }
-
-    private static bool IsOwnWindow(nint hwnd) =>
-        Native.GetWindowThreadProcessId(hwnd, out var processId) != 0 && processId == (uint)Environment.ProcessId;
 
     private static bool IsTopmost(nint hwnd) =>
         ((long)Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
