@@ -58,6 +58,8 @@ public sealed record TitleChanged(WindowSnapshot Window, Guid? Desktop) : CoreEv
 
 public sealed record WindowDesktopChanged(WindowId Window, Guid Desktop) : CoreEvent;
 
+public sealed record MinimumMeasured(WindowId Window, SizeLimits Limits) : CoreEvent;
+
 public sealed record DesktopsChanged(DesktopLayout Layout, DesktopCapabilities Capabilities) : CoreEvent;
 
 public sealed record MonitorsChanged(IReadOnlyList<MonitorInfo> Monitors) : CoreEvent;

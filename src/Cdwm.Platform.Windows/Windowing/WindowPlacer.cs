@@ -118,7 +118,7 @@ public sealed class WindowPlacer
     }
 
     // A window whose frame cannot be read is placed without border compensation rather than not at all.
-    private static Rect OuterRect(nint hwnd, Rect visible) =>
+    internal static Rect OuterRect(nint hwnd, Rect visible) =>
         ReadBounds(hwnd) is var (window, frame) ? Shadow.Between(window, frame).AddTo(visible) : visible;
 
     private static unsafe (Native.RECT Window, Native.RECT Frame)? ReadBounds(nint hwnd)

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Cdwm.Core.Geometry;
 using Cdwm.Core.Input;
 using Cdwm.Core.Manager;
@@ -16,6 +17,7 @@ public sealed class ManagerHost : IDisposable
     private const string Area = "host";
     private const int MaxRawBatch = 512;
     private const int MaxChainedEvents = 256;
+    private const int SlowStepMs = 100;
     private static readonly TimeSpan DisplaySettle = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
@@ -40,6 +42,7 @@ public sealed class ManagerHost : IDisposable
     private readonly EventTranslator _translator;
     private readonly CommandExecutor _executor;
     private readonly WindowAnimator _animator;
+    private readonly MinimumProbeWorker _minimumWorker;
     private readonly SwitchFollowUp _switchFollowUp;
     private readonly AutoResetEvent _wake = new(false);
     private readonly ConcurrentQueue<RawEvent> _raw = new();
@@ -84,12 +87,15 @@ public sealed class ManagerHost : IDisposable
         _poller = new DesktopPoller(_desktops, (layout, capabilities) => Post(new DesktopsChanged(layout, capabilities)), log.WarnTo("desktops"));
         _enumerator = new StartupEnumerator(reader, _desktops, Monitors.Read, log, minimums, manager.WouldManage);
         _switchFollowUp = new SwitchFollowUp(postToUi, log, _time);
-        _translator = new EventTranslator(reader, minimums, manager.WouldManage, _desktops, manager.IsTracked, _poller.RequestPoll, Post, log);
+        _translator = new EventTranslator(
+            reader, minimums, _desktops, manager.IsTracked, manager.IsManaged, _poller.RequestPoll, Post, log);
         var placer = new WindowPlacer(log);
         _animator = new WindowAnimator(placer, log);
+        _minimumWorker = new MinimumProbeWorker(minimums, reader, Post, log);
         _executor = new CommandExecutor(
             placer,
             _animator,
+            _minimumWorker,
             new Focuser(log),
             _desktops,
             new ShellLauncher(log.WarnTo("launcher")),
@@ -192,6 +198,7 @@ public sealed class ManagerHost : IDisposable
         Stop("event bridge", () => _bridge?.Wait(StopTimeout));
         Stop("desktop service", _desktops.Dispose);
         Stop("window animator", _animator.Dispose);
+        Stop("minimum probe", _minimumWorker.Dispose);
         Stop("overlays", _executor.HideOverlays);
     }
 
@@ -328,7 +335,9 @@ public sealed class ManagerHost : IDisposable
             foreach (var raw in _batch)
             {
                 _translated.Clear();
+                var started = Stopwatch.GetTimestamp();
                 _translator.Translate(raw, _translated);
+                NoteSlow(started, () => $"reading {raw.Kind} of {Describe(raw.Window)}");
                 foreach (var e in _translated)
                     Process(e);
             }
@@ -405,6 +414,7 @@ public sealed class ManagerHost : IDisposable
     private void Execute(object origin, Func<IReadOnlyList<Command>> step, ref bool reconciled)
     {
         IReadOnlyList<Command> commands;
+        var started = Stopwatch.GetTimestamp();
         try
         {
             commands = step();
@@ -415,6 +425,7 @@ public sealed class ManagerHost : IDisposable
             commands = [new CollectReconcileSnapshot()];
         }
 
+        NoteSlow(started, () => $"handling {Describe(origin)}");
         if (Trace)
             TraceStep(origin, commands);
 
@@ -427,9 +438,19 @@ public sealed class ManagerHost : IDisposable
         if (reconcile && !reconciled)
         {
             reconciled = true;
+            var collecting = Stopwatch.GetTimestamp();
             if (CollectReconcile() is { } snapshot)
                 _chain.Enqueue(snapshot);
+            NoteSlow(collecting, () => "collecting the reconcile snapshot");
         }
+    }
+
+    // The manager's thread must never wait on an app; a step this slow names the call that did.
+    private void NoteSlow(long started, Func<string> what)
+    {
+        var elapsedMs = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (elapsedMs >= SlowStepMs)
+            _log.Warn("slow", $"{what()} took {elapsedMs} ms");
     }
 
     private ReconcileSnapshot? CollectReconcile()

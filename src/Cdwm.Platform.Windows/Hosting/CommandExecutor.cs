@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Cdwm.Core.Geometry;
 using Cdwm.Core.Manager;
@@ -27,9 +28,11 @@ public interface IManagerUi
 internal sealed class CommandExecutor
 {
     private const string Area = "commands";
+    private const int SlowCommandMs = 100;
 
     private readonly WindowPlacer _placer;
     private readonly WindowAnimator _animator;
+    private readonly MinimumProbeWorker _minimumWorker;
     private readonly Focuser _focuser;
     private readonly VirtualDesktopService _desktops;
     private readonly ShellLauncher _launcher;
@@ -42,6 +45,7 @@ internal sealed class CommandExecutor
     public CommandExecutor(
         WindowPlacer placer,
         WindowAnimator animator,
+        MinimumProbeWorker minimumWorker,
         Focuser focuser,
         VirtualDesktopService desktops,
         ShellLauncher launcher,
@@ -53,6 +57,7 @@ internal sealed class CommandExecutor
     {
         _placer = placer;
         _animator = animator;
+        _minimumWorker = minimumWorker;
         _focuser = focuser;
         _desktops = desktops;
         _launcher = launcher;
@@ -69,6 +74,7 @@ internal sealed class CommandExecutor
         var reconcile = false;
         foreach (var command in commands)
         {
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 reconcile |= ExecuteOne(command, followUps);
@@ -78,6 +84,11 @@ internal sealed class CommandExecutor
                 _log.Error(Area, $"{command.GetType().Name}{Target(command)} failed; requesting a reconcile", ex);
                 reconcile = true;
             }
+
+            // Every command should return at once; one that waits on an app holds every window back.
+            var elapsedMs = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            if (elapsedMs >= SlowCommandMs)
+                _log.Warn("slow", $"{command.GetType().Name}{Target(command)} took {elapsedMs} ms");
         }
 
         return reconcile;
@@ -127,6 +138,9 @@ internal sealed class CommandExecutor
             case PersistSettings persist:
                 _desktops.AnimationsOn = persist.Settings.AnimationsOn;
                 PostToUi("saving settings", () => _ui.PersistSettings(persist.Settings));
+                break;
+            case ProbeMinimum probe:
+                _minimumWorker.Enqueue(probe.Window, probe.VisibleFrame);
                 break;
             case CollectReconcileSnapshot:
                 return true;

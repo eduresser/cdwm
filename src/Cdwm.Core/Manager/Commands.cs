@@ -36,3 +36,6 @@ public sealed record SetTrayState(bool TilingOn, TrayDegradations Degradations) 
 public sealed record PersistSettings(CoreSettings Settings) : Command;
 
 public sealed record CollectReconcileSnapshot : Command;
+
+// Measures the window's minimum size off the manager's thread, then puts it back at VisibleFrame.
+public sealed record ProbeMinimum(WindowId Window, Rect VisibleFrame) : Command;

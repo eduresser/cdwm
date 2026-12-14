@@ -19,9 +19,9 @@ internal sealed class EventTranslator
 
     private readonly WindowSnapshotReader _reader;
     private readonly MinimumProbe _minimums;
-    private readonly Func<WindowSnapshot, bool> _wouldManage;
     private readonly VirtualDesktopService _desktops;
     private readonly Func<WindowId, bool> _isTracked;
+    private readonly Func<WindowId, bool> _isManaged;
     private readonly Action _foregroundChanged;
     private readonly Action<CoreEvent> _lateDesktop;
     private readonly ILog _log;
@@ -33,18 +33,18 @@ internal sealed class EventTranslator
     public EventTranslator(
         WindowSnapshotReader reader,
         MinimumProbe minimums,
-        Func<WindowSnapshot, bool> wouldManage,
         VirtualDesktopService desktops,
         Func<WindowId, bool> isTracked,
+        Func<WindowId, bool> isManaged,
         Action foregroundChanged,
         Action<CoreEvent> lateDesktop,
         ILog log)
     {
         _reader = reader;
         _minimums = minimums;
-        _wouldManage = wouldManage;
         _desktops = desktops;
         _isTracked = isTracked;
+        _isManaged = isManaged;
         _foregroundChanged = foregroundChanged;
         _lateDesktop = lateDesktop;
         _log = log;
@@ -131,7 +131,7 @@ internal sealed class EventTranslator
                 break;
             case RawEventKind.Show:
                 if (ReadTopLevel(window) is { } shown)
-                    output.Add(new WindowShown(ProbeFirstSeen(shown), CheckDesktopLater(shown)));
+                    output.Add(new WindowShown(shown, CheckDesktopLater(shown)));
                 break;
             case RawEventKind.Hide:
                 if (_isTracked(window))
@@ -140,17 +140,18 @@ internal sealed class EventTranslator
             case RawEventKind.LocationChange:
                 TranslateLocation(window, output);
                 break;
+            // A managed window's title says nothing about its desktop; a window still unmanaged may be taken in now.
             case RawEventKind.NameChange:
                 if (_isTracked(window) && ReadTopLevel(window) is { } renamed)
-                    output.Add(new TitleChanged(renamed, DesktopOf(renamed)));
+                    output.Add(new TitleChanged(renamed, _isManaged(window) ? null : CheckDesktopLater(renamed)));
                 break;
             case RawEventKind.Cloaked:
                 if (_isTracked(window) && ReadTopLevel(window) is { } cloaked)
-                    output.Add(new CloakChanged(cloaked, DesktopOf(cloaked)));
+                    output.Add(new CloakChanged(cloaked, CheckDesktopLater(cloaked)));
                 break;
             case RawEventKind.Uncloaked:
                 if (ReadTopLevel(window) is { } uncloaked)
-                    output.Add(new CloakChanged(ProbeUncloaked(uncloaked), DesktopOf(uncloaked)));
+                    output.Add(new CloakChanged(uncloaked, CheckDesktopLater(uncloaked)));
                 break;
         }
     }
@@ -177,14 +178,6 @@ internal sealed class EventTranslator
         if (_dragged == window && Native.GetCursorPos(out var cursor))
             output.Add(new DragMoved(window, cursor.ToPoint()));
     }
-
-    // Before the core sees the window, so it is placed with its minimum known and the probe's own location
-    // changes are translated only after it is tracked; they report the restored frame read at that time.
-    private WindowSnapshot ProbeFirstSeen(WindowSnapshot shown) =>
-        _wouldManage(shown) ? _minimums.FirstSeen(shown, waitForUncloak: true) : shown;
-
-    private WindowSnapshot ProbeUncloaked(WindowSnapshot uncloaked) =>
-        _wouldManage(uncloaked) ? _minimums.Uncloaked(uncloaked) : uncloaked;
 
     private WindowSnapshot? ReadAlive(WindowId window) =>
         Native.IsWindow((nint)window.Value) ? Remembered(_reader.Read(window)) : null;

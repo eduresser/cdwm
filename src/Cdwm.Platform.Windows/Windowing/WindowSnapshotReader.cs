@@ -105,7 +105,7 @@ public sealed class WindowSnapshotReader
             Native.IsZoomed(hwnd),
             frame,
             monitor,
-            _minimums?.Known(id),
+            _minimums?.Known(id) ?? _minimums?.KnownForKind(hwnd, processName, className, hosted),
             elevated,
             isOwn,
             ReadCorner(hwnd));

@@ -365,4 +365,50 @@ public class ManagerLifecycleTests
         Assert.False(manager.WouldManage(Window(5, exStyle: WindowExStyles.ToolWindow)));
         Assert.False(manager.Registry.Contains(new WindowId(1)));
     }
+
+    [Fact]
+    public void A_new_window_is_probed_once_after_it_is_placed_and_put_back_in_its_slot()
+    {
+        var world = new ManagerFixture();
+        world.Start(A);
+
+        var commands = world.Handle(new WindowShown(B, Desktop1)).ToList();
+
+        var place = commands.OfType<PlaceWindow>().Single(p => p.Window == B.Id);
+        var probe = commands.OfType<ProbeMinimum>().Single(p => p.Window == B.Id);
+        Assert.True(commands.IndexOf(place) < commands.IndexOf(probe));
+        Assert.Equal(place.VisibleFrame, probe.VisibleFrame);
+
+        world.Focus(B);
+        var later = world.Handle(new WindowShown(C, Desktop1));
+        Assert.Contains(later.OfType<PlaceWindow>(), p => p.Window == B.Id);
+        Assert.DoesNotContain(later.OfType<ProbeMinimum>(), p => p.Window == B.Id);
+    }
+
+    [Fact]
+    public void A_window_whose_minimum_is_already_known_is_not_probed()
+    {
+        var world = new ManagerFixture();
+        world.Start(A);
+        var known = B with { DeclaredLimits = new SizeLimits(new Size(500, 0), default) };
+
+        var commands = world.Handle(new WindowShown(known, Desktop1));
+
+        Assert.Contains(commands.OfType<PlaceWindow>(), p => p.Window == B.Id);
+        Assert.Empty(commands.OfType<ProbeMinimum>());
+    }
+
+    [Fact]
+    public void A_minimum_measured_after_the_first_placement_widens_the_slot()
+    {
+        var world = new ManagerFixture();
+        world.Start(A);
+        var first = Places(world.Handle(new WindowShown(B, Desktop1)))[B.Id].VisibleFrame;
+        Assert.True(first.Width < 1200);
+
+        var places = Places(world.Handle(new MinimumMeasured(B.Id, new SizeLimits(new Size(1200, 0), default))));
+
+        Assert.True(places[B.Id].VisibleFrame.Width >= 1200);
+        Assert.True(places[A.Id].VisibleFrame.Width < first.Width);
+    }
 }

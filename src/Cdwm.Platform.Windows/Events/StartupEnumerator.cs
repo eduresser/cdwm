@@ -79,7 +79,7 @@ public sealed class StartupEnumerator
 
     // Windows on other desktops are cloaked and already placed when they come back: they learn from refusals.
     private WindowSnapshot Probe(WindowSnapshot snapshot) =>
-        _minimums is not null && _wouldManage(snapshot) ? _minimums.FirstSeen(snapshot, waitForUncloak: false) : snapshot;
+        _minimums is not null && _wouldManage(snapshot) ? _minimums.FirstSeen(snapshot) : snapshot;
 
     private unsafe List<nint> EnumerateTopLevel()
     {

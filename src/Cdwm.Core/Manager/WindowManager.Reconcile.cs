@@ -17,6 +17,7 @@ public sealed partial class WindowManager
 
     private readonly Dictionary<WindowId, int> _placedDpi = [];
     private readonly HashSet<WindowId> _firstPlaced = [];
+    private readonly HashSet<WindowId> _probed = [];
     private readonly Dictionary<WindowId, Rect> _reconcileSeen = [];
     private DragState? _drag;
     private DropResult? _lastDrop;
@@ -67,11 +68,27 @@ public sealed partial class WindowManager
         return learned;
     }
 
+    private bool IsTiled(TrackedWindow tracked) =>
+        tracked.Space is { } key && SpaceFor(key).Tree.LeafOf(tracked.Id) is not null;
+
+    // A minimum measured after the first placement: the slot is widened if the app cannot fit in it.
+    private void OnMinimumMeasured(WindowId id, SizeLimits limits)
+    {
+        if (Registry.Get(id) is not { Unmanaged: false } tracked)
+            return;
+
+        _constraints.SetDeclared(id, limits.Min, limits.Max);
+        tracked.Snapshot = tracked.Snapshot with { DeclaredLimits = limits };
+        if (IsTiled(tracked))
+            Relayout(tracked.Space!.Value);
+    }
+
     private void ForgetPlacements(WindowId id)
     {
         _echoes.Remove(id);
         _placedDpi.Remove(id);
         _firstPlaced.Remove(id);
+        _probed.Remove(id);
         _reconcileSeen.Remove(id);
         if (_lastDrop?.Window == id)
             _lastDrop = null;

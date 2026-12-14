@@ -81,6 +81,8 @@ public sealed partial class WindowManager
 
     public bool IsTracked(WindowId window) => Registry.Contains(window);
 
+    public bool IsManaged(WindowId window) => Registry.Get(window) is { Unmanaged: false };
+
     // Pure and rule-only, so the platform may ask from any thread before the window is reported.
     public bool WouldManage(WindowSnapshot snapshot) =>
         _classifier.Classify(snapshot).Disposition != WindowDisposition.Ignore;
@@ -143,6 +145,7 @@ public sealed partial class WindowManager
             case LocationChanged l: OnLocationChanged(l.Window, l.VisibleFrame); break;
             case TitleChanged t: OnTitleChanged(t.Window, t.Desktop); break;
             case WindowDesktopChanged d: OnDesktopOfWindow(d.Window, d.Desktop); break;
+            case MinimumMeasured m: OnMinimumMeasured(m.Window, m.Limits); break;
             case DesktopsChanged d: OnDesktopsChanged(d.Layout, d.Capabilities); break;
             case MonitorsChanged m: OnMonitorsChanged(m.Monitors); break;
             case ActionRequested a: OnAction(a.Action); break;
@@ -285,6 +288,9 @@ public sealed partial class WindowManager
         var restoreFirst = _out.IsRestoreFirst(window);
         var animate = !restoreFirst && ShouldAnimate(tracked);
         result.Add(new PlaceWindow(window, rect, restoreFirst, animate, animate ? _settings.AnimationDuration : 0));
+        // Measured after the window is in its slot, so a new window is never held back by its app.
+        if (tracked.Snapshot.DeclaredLimits is null && IsTiled(tracked) && _probed.Add(window))
+            result.Add(new ProbeMinimum(window, rect));
         NotePlaced(tracked, rect, now);
         tracked.Frame = rect;
         _echoes.Expect(window, rect, now);
