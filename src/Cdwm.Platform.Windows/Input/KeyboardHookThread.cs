@@ -148,10 +148,23 @@ public sealed class KeyboardHookThread : IDisposable
         if (_hook != 0)
             Native.UnhookWindowsHookEx(_hook);
         _hook = 0;
-        ResetMachine();
+        ResyncMachine();
         if (InstallHook())
-            _log($"keyboard hook: stopped responding, reinstalled ({_watchdog.ReinstallCount} so far)");
+        {
+            _log($"keyboard hook: stopped responding, reinstalled ({_watchdog.ReinstallCount} so far; "
+                + $"unseen key 0x{_watchdog.LastTriggerVk:X2})");
+        }
     }
+
+    private void ResyncMachine()
+    {
+        var dueBefore = _machine.NextDueMs;
+        _machine.Resync(IsPhysicallyDown);
+        if (_machine.NextDueMs != dueBefore)
+            ArmResizeTimer(Environment.TickCount64);
+    }
+
+    private static bool IsPhysicallyDown(ushort vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
 
     private void ResetMachine()
     {

@@ -12,6 +12,10 @@ internal sealed class HookWatchdog
 
     private const int KeyCount = 256;
 
+    // Raw input reports keys without a virtual key as 0xFF: the fake shifts laptop keyboards wrap around arrows
+    // and other navigation keys, and Fn scancodes. The hook never sees those, so they say nothing about it.
+    private const ushort NoVirtualKey = 0xFF;
+
     private readonly long[] _lastHookMs = new long[KeyCount];
     private bool _pending;
     private ushort _pendingVk;
@@ -24,6 +28,8 @@ internal sealed class HookWatchdog
     }
 
     public long ReinstallCount { get; private set; }
+
+    public ushort LastTriggerVk { get; private set; }
 
     public long NextCheckMs => _pending ? _pendingSinceMs + ResponseWindowMs : long.MaxValue;
 
@@ -48,7 +54,7 @@ internal sealed class HookWatchdog
 
     public void NoteRawKeyDown(ushort vk, long nowMs)
     {
-        if (vk >= KeyCount || _pending || HookSaw(vk, nowMs))
+        if (vk >= KeyCount || vk == NoVirtualKey || _pending || HookSaw(vk, nowMs))
             return;
 
         _pending = true;
@@ -66,6 +72,7 @@ internal sealed class HookWatchdog
             return false;
 
         _lastReinstallMs = nowMs;
+        LastTriggerVk = _pendingVk;
         ReinstallCount++;
         return true;
     }

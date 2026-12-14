@@ -347,4 +347,45 @@ public class ChordMachineTests
             ],
             _sink.Actions);
     }
+
+    [Fact]
+    public void Resync_while_super_is_held_keeps_swap_mode_and_the_mask()
+    {
+        Down(VirtualKeys.LWin);
+        Down(Key('X'));
+        Up(Key('X'));
+        Down(VirtualKeys.Left);
+        Up(VirtualKeys.Left);
+
+        _machine.Resync(vk => vk == VirtualKeys.LWin);
+
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Up));
+        Up(VirtualKeys.Up);
+        Assert.Equal(KeyDecision.MaskThenPass, Up(VirtualKeys.LWin));
+        Assert.Equal(
+            [
+                new KeyAction(ActionKind.SwapBegin),
+                new KeyAction(ActionKind.SwapPick, Direction.Left),
+                new KeyAction(ActionKind.SwapPick, Direction.Up),
+                new KeyAction(ActionKind.SwapCommit),
+            ],
+            _sink.Actions);
+    }
+
+    [Fact]
+    public void Resync_after_super_was_released_unseen_ends_the_mode_and_stops_the_repeat()
+    {
+        Down(VirtualKeys.LWin);
+        Down(Key('R'));
+        Up(Key('R'));
+        Down(VirtualKeys.Right, 1000);
+
+        _machine.Resync(_ => false);
+
+        Assert.Equal(long.MaxValue, _machine.NextDueMs);
+        Assert.Equal(KeyDecision.Pass, Down(VirtualKeys.Left));
+        Assert.Equal(
+            [new KeyAction(ActionKind.ResizeBegin), Step(Direction.Right, ChordMachine.FirstResizeStepPx), new KeyAction(ActionKind.ResizeEnd)],
+            _sink.Actions);
+    }
 }

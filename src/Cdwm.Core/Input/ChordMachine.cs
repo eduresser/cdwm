@@ -99,6 +99,33 @@ public sealed class ChordMachine
         StopResizeRepeat();
     }
 
+    // After the hook was reinstalled it may have missed key events: keep what is still physically held, so a
+    // reinstall in the middle of a Super+X/R mode neither drops the mode nor lets the next arrow reach Windows.
+    public void Resync(Func<ushort, bool> isDown)
+    {
+        ArgumentNullException.ThrowIfNull(isDown);
+        for (ushort vk = 0; vk < KeyCount; vk++)
+        {
+            if (VirtualKeys.IsModifier(vk))
+                _modifierDown[vk] = isDown(vk);
+            if (_swallowedDown[vk] && !isDown(vk))
+                _swallowedDown[vk] = false;
+        }
+
+        var mods = CurrentModifiers;
+        if ((mods & Modifiers.Super) == 0)
+        {
+            _maskOnSuperUp = false;
+            if (_mode != Mode.Idle)
+                EndMode();
+        }
+
+        if ((mods & Modifiers.Alt) == 0)
+            _maskOnAltUp = false;
+        if (_resizeArrow != 0 && !isDown(_resizeArrow))
+            StopResizeRepeat();
+    }
+
     private KeyDecision ModifierDown(ushort vk, Modifiers modifier)
     {
         _modifierDown[vk] = true;
