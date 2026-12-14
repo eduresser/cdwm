@@ -368,7 +368,7 @@ public sealed class Bootstrapper : IManagerUi
             return;
 
         var stacks = scene.Stacks.Select(ToTabBarStack).ToList();
-        _tabBars.Apply(stacks, scene.TabBarEnabled, scene.TabBarHeight);
+        _tabBars.Apply(stacks, scene.TabBarEnabled, scene.TabBarHeight, ToColor(OutlineColor(scene)));
         if (scene.TabBarEnabled && stacks.Count > 0)
             _titleTimer?.Start();
         else
@@ -397,9 +397,11 @@ public sealed class Bootstrapper : IManagerUi
         var radius = _os == OsFamily.Windows10
             ? 0
             : (int)Math.Round(PreviewRadiusDip * scene.Scale, MidpointRounding.AwayFromZero);
-        var color = scene.Outline.Color ?? _accent?.Current ?? AccentColorReader.FallbackAccent;
-        _preview.Show(rect, scene.Selection?.Anchor ?? default, radius, scene.Scale, color);
+        _preview.Show(rect, scene.Selection?.Anchor ?? default, radius, scene.Scale, OutlineColor(scene));
     });
+
+    private uint OutlineColor(OverlayScene scene) =>
+        scene.Outline.Color ?? _accent?.Current ?? AccentColorReader.FallbackAccent;
 
     private void RefreshTitles()
     {
@@ -418,6 +420,7 @@ public sealed class Bootstrapper : IManagerUi
         if (_scene is { } scene && !_quitting)
         {
             ShowOutline(scene);
+            ShowTabBars(scene);
             ShowPreview(scene);
         }
     }

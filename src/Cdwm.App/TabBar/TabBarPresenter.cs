@@ -36,6 +36,7 @@ public sealed class TabBarPresenter : IDisposable
     private readonly Geometry _glyph;
     private readonly List<Bar> _bars = [];
     private readonly Dictionary<WindowId, TabView> _views = [];
+    private Color _highlight;
     private bool _disposed;
 
     public TabBarPresenter(ILog log)
@@ -59,13 +60,15 @@ public sealed class TabBarPresenter : IDisposable
     public IReadOnlyList<WindowId> Handles =>
         [.. _bars.Where(b => b.Window.IsShown).Select(b => new WindowId(b.Window.Hwnd))];
 
-    public void Apply(IReadOnlyList<TabBarStack> stacks, bool enabled, int height)
+    // Highlight is the window outline's colour, drawn under the active tab.
+    public void Apply(IReadOnlyList<TabBarStack> stacks, bool enabled, int height, Color highlight)
     {
         ArgumentNullException.ThrowIfNull(stacks);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         try
         {
+            _highlight = highlight;
             if (!enabled || stacks.Count == 0)
             {
                 HideAll();
@@ -169,6 +172,8 @@ public sealed class TabBarPresenter : IDisposable
                 bar.Window.Hide();
                 return;
             }
+
+            bar.Window.SetHighlight(_highlight);
 
             var views = stack.Members.Select(ViewOf).ToArray();
             if (!SamePlan(bar.Plan, plan) || bar.Views is null || !bar.Views.SequenceEqual(views))

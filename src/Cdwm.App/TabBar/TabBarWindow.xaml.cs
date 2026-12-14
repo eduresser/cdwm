@@ -39,6 +39,7 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
     private readonly ILog _log;
     private readonly HwndSource _source;
     private TabBarPlan? _plan;
+    private Brush? _highlight;
     private IReadOnlyList<TabView> _tabs = [];
     private int _viewOffset;
     private CoreRect _bar;
@@ -97,6 +98,18 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
         _plan = plan;
         _tabs = tabs;
         _viewOffset = plan.ScrollOffset;
+        Redraw();
+    }
+
+    // The active tab's underline takes the window outline's colour; until set it follows the Windows accent.
+    public void SetHighlight(Color color)
+    {
+        if (_highlight is SolidColorBrush current && current.Color == color)
+            return;
+
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        _highlight = brush;
         Redraw();
     }
 
@@ -293,7 +306,10 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
                 Margin = new Thickness(8, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Bottom,
             };
-            underline.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+            if (_highlight is not null)
+                underline.Background = _highlight;
+            else
+                underline.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
             Grid.SetColumnSpan(underline, 3);
             grid.Children.Add(underline);
         }
