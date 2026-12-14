@@ -32,8 +32,8 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
     private const double UnderlineDip = 2;
     private const double SeparatorHeightDip = 16;
 
-    // Physical pixels: the window below has a system border line inside its frame. The bar reaches over the top line
-    // and stays inside the side lines, so its edges line up with the window's inner area.
+    // Physical pixels: the window below has a system border line inside its frame. The bar stays inside the side lines,
+    // so its edges line up with the window's inner area, and leaves the top line visible.
     private const int NativeBorder = 1;
 
     private readonly ILog _log;
@@ -107,8 +107,9 @@ public sealed partial class TabBarWindow : UserControl, IDisposable
 
         _bar = bar;
         _anchor = anchor;
+        // Inside the window's side border lines and ending above its top one, which carries the active hint colour.
         var covering = new CoreRect(
-            bar.X + NativeBorder, bar.Y, Math.Max(1, bar.Width - 2 * NativeBorder), bar.Height + NativeBorder);
+            bar.X + NativeBorder, bar.Y, Math.Max(1, bar.Width - 2 * NativeBorder), bar.Height);
         IsShown = LayeredOverlayWindow.PlaceAbove(Hwnd, anchor, covering, _log);
         return IsShown;
     }
