@@ -133,7 +133,7 @@ public class DragSessionTests
     }
 
     [Fact]
-    public void Joining_a_stack_previews_the_member_area_below_the_bar_and_activates_the_dragged_stack_window()
+    public void Joining_a_stack_previews_the_whole_target_and_activates_the_dragged_stack_window_below_the_bar()
     {
         var gaps = new Gaps(8, 0);
         var (space, _) = Row([500, 500], new Leaf(A), new Leaf(new Stack([B, C], active: 0)));
@@ -144,7 +144,7 @@ public class DragSessionTests
 
         session.PointerMoved(new Point(250, 250), 0);
         var joined = session.Tick(500);
-        Assert.Equal(new Rect(8, 50, 984, 442), joined.Preview);
+        Assert.Equal(new Rect(8, 8, 984, 484), joined.Preview);
 
         var drop = session.Finish(600)!;
         Assert.Equal([A, B, C], drop.Leaf.Stack!.Windows);

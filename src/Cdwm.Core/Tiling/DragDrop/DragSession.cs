@@ -317,8 +317,9 @@ public sealed class DragSession
     {
         if (!_options.DropPreview)
             return null;
+        // Joining covers the whole target, the bar the stack will get included.
         if (_stackTarget is { } target)
-            return MemberRect(target.LastRect);
+            return target.LastRect;
         if (_dropSlot is { } slot)
             return slot.LastRect;
         return _tree.Contains(_grabbed) ? _grabbed.LastRect : null;
