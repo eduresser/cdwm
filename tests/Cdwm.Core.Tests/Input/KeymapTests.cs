@@ -14,7 +14,7 @@ public class KeymapTests
         Keymap.Default.TryResolve(mods, vk, out var action) ? action : null;
 
     [Fact]
-    public void Kosmic_chords_resolve_to_their_actions()
+    public void Default_chords_resolve_to_their_actions()
     {
         Assert.Equal(new KeyAction(ActionKind.MoveToWorkspace, Number: 3), Resolve(Super | Shift, (ushort)'3'));
         Assert.Equal(new KeyAction(ActionKind.GoToLastWorkspace), Resolve(Super, (ushort)'0'));
@@ -50,7 +50,7 @@ public class KeymapTests
     [InlineData((ushort)'J')]
     [InlineData((ushort)'K')]
     [InlineData((ushort)0x7A)]
-    public void Kosmic_keys_dropped_on_windows_resolve_to_nothing(ushort vk)
+    public void Keys_dropped_on_windows_resolve_to_nothing(ushort vk)
     {
         Assert.Null(Resolve(Super, vk));
     }

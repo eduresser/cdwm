@@ -5,7 +5,7 @@ using System.Windows.Input;
 
 namespace Cdwm.App.Panel;
 
-// A whole number with − and + buttons (KOSMIC applet spin boxes). Typed text is committed on Enter or focus loss and
+// A whole number with − and + buttons. Typed text is committed on Enter or focus loss and
 // clamped; text that is not a number snaps back.
 public partial class Stepper : UserControl
 {

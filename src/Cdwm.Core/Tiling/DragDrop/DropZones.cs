@@ -45,7 +45,7 @@ public static class DropZones
         group.Children.Any(c => c.Kind == FrozenKind.Placeholder && c.IsDropPlaceholder);
 
     // Carved left, top, right, bottom (a corner belongs to the band carved first) but tested left, right, top,
-    // bottom, as KOSMIC does.
+    // bottom.
     private static Direction? EdgeAt(Rect rect, Point pointer, Direction? held)
     {
         int Band(Direction d) => held == d ? EdgeBandHeld : EdgeBand;

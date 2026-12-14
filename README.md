@@ -2,8 +2,7 @@
 
 CosmicDWM (`cdwm.exe`) brings the keyboard-driven automatic tiling of the [COSMIC](https://github.com/pop-os/cosmic-comp)
 desktop to Windows. Windows are arranged automatically on each screen, and you focus, move, swap, resize, stack and
-float them from the keyboard. It follows COSMIC's tiling with the refinements of
-[KOSMIC](https://github.com/eduresser/kosmic): size rules that respect each app's
+float them from the keyboard. It follows COSMIC's tiling with a few refinements: size rules that respect each app's
 minimum size, geometric focus, smarter moves and a tab bar for stacks.
 
 It runs from the system tray only. It uses the real Windows virtual desktops as dynamic workspaces and never changes
@@ -171,8 +170,7 @@ The application icon `assets/icons/cdwm.ico` is generated from the COSMIC tiling
     `cdwm.ico`) — from [pop-os/cosmic-applets](https://github.com/pop-os/cosmic-applets), GPL-3.0-only.
   - `window-stack-symbolic.svg` (stack tab bar) — from [pop-os/cosmic-icons](https://github.com/pop-os/cosmic-icons),
     CC BY-SA 4.0.
-- **Tiling behaviour** ported from System76's [cosmic-comp](https://github.com/pop-os/cosmic-comp) (GPL-3.0) and
-  from [KOSMIC](https://github.com/eduresser/kosmic)'s refinements of it.
+- **Tiling behaviour** ported from System76's [cosmic-comp](https://github.com/pop-os/cosmic-comp) (GPL-3.0).
 - **Virtual desktop interop definitions** vendored from
   [MScholtes/VirtualDesktop](https://github.com/MScholtes/VirtualDesktop) (MIT).
 

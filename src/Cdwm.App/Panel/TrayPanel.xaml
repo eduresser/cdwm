@@ -8,7 +8,7 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=panel:TrayPanelViewModel}"
              Width="360">
-    <!-- KOSMIC applet layout: one row per setting, the control on the right, sections split by lines. -->
+    <!-- Applet layout: one row per setting, the control on the right, sections split by lines. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
         <Style x:Key="Row" TargetType="Grid">

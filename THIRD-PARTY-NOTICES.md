@@ -53,5 +53,5 @@ Copyright System76, Inc.
 ## cosmic-comp (System76) — GPL-3.0
 
 - Source: <https://github.com/pop-os/cosmic-comp>
-- Used in: the tiling behaviour (tree, layout, navigation, stacks) is ported from cosmic-comp and from KOSMIC's
-  refinements of it (<https://github.com/eduresser/kosmic>). No source files are copied verbatim.
+- Used in: the tiling behaviour (tree, layout, navigation, stacks) is ported from cosmic-comp. No source files are
+  copied verbatim.

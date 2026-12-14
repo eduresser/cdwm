@@ -35,7 +35,7 @@ public sealed class SettingsStoreTests : IDisposable
     private JsonObject ReadFile() => (JsonObject)JsonNode.Parse(File.ReadAllText(SettingsPath))!;
 
     [Fact]
-    public void Missing_file_loads_kosmic_defaults()
+    public void Missing_file_loads_defaults()
     {
         var settings = NewStore().Load();
 
