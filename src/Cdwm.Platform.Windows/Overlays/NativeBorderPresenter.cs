@@ -21,10 +21,13 @@ public sealed class NativeBorderPresenter : IDisposable
         _log = log;
     }
 
-    public void Apply(in BorderPlan plan)
+    public bool IsShowing => !_shown.Windows.Items.IsDefaultOrEmpty;
+
+    // Returns whether the plan differed from the one shown.
+    public bool Apply(in BorderPlan plan)
     {
         if (_shown == plan)
-            return;
+            return false;
 
         foreach (var window in _shown.Windows)
         {
@@ -40,6 +43,15 @@ public sealed class NativeBorderPresenter : IDisposable
         }
 
         _shown = plan;
+        return true;
+    }
+
+    // Some apps (Windows Terminal) reset their own border colour when activated, after CDWM has painted it.
+    public void Refresh()
+    {
+        var color = ToColorRef(_shown.Argb);
+        foreach (var window in _shown.Windows)
+            Paint(window, color);
     }
 
     // Borders left coloured would outlive CDWM until each window closes.

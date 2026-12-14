@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -36,6 +37,12 @@ public sealed class Bootstrapper : IManagerUi
     // Tab titles are not part of the manager's scene, so shown bars re-read them now and then.
     private static readonly TimeSpan TitleRefresh = TimeSpan.FromSeconds(1);
 
+    // Windows Terminal resets its border colour several times in the first second after it is activated, so the
+    // border is repainted every frame for a while after a change, then now and then.
+    private static readonly TimeSpan BorderBurstInterval = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan BorderBurstLength = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan BorderRefresh = TimeSpan.FromSeconds(1);
+
     private readonly Application _app;
     private readonly FileLog _log;
     // The overlays only care whether Windows rounds window corners: Windows 11 on a basic display driver does not.
@@ -62,6 +69,8 @@ public sealed class Bootstrapper : IManagerUi
     private DispatcherTimer? _saveTimer;
     private DispatcherTimer? _trayTimer;
     private DispatcherTimer? _titleTimer;
+    private DispatcherTimer? _borderTimer;
+    private long _borderChangedAt;
     private OverlayScene? _scene;
     private CoreSettings? _pendingSave;
     private TaskbarFilterSwitch? _taskbar;
@@ -157,6 +166,7 @@ public sealed class Bootstrapper : IManagerUi
     {
         _scene = null;
         _titleTimer?.Stop();
+        _borderTimer?.Stop();
         Guard("hiding the outline", () => _border?.Hide());
         Guard("hiding the tab bars", () => _tabBars?.HideAll());
         Guard("hiding the drop preview", () => _preview?.Hide());
@@ -206,6 +216,8 @@ public sealed class Bootstrapper : IManagerUi
             _tabBars = new TabBarPresenter(_log);
             _saveTimer = Timer(SaveDelay, SaveNow);
             _titleTimer = Timer(TitleRefresh, RefreshTitles);
+            // Background ticks wait behind the tab bars and animations; a late repaint shows as a blink.
+            _borderTimer = Timer(BorderBurstInterval, RefreshBorder, DispatcherPriority.Render);
 
             var dispatcher = _app.Dispatcher;
             _host = new ManagerHost(_manager, this, work => dispatcher.BeginInvoke(work), _log);
@@ -314,8 +326,41 @@ public sealed class Bootstrapper : IManagerUi
     {
         var input = new OutlineInput(
             scene.Outline, _accent?.Current ?? AccentColorReader.FallbackAccent, scene.Selection, scene.SwapOrigin);
-        _border?.Apply(BorderRules.Plan(in input));
+        if (_border is null)
+            return;
+
+        if (_border.Apply(BorderRules.Plan(in input)))
+            RestartBorderRefresh();
+        else if (!_border.IsShowing)
+            _borderTimer?.Stop();
     });
+
+    private void RestartBorderRefresh()
+    {
+        if (_borderTimer is null)
+            return;
+
+        _borderTimer.Stop();
+        if (_border?.IsShowing != true)
+            return;
+
+        _borderChangedAt = Stopwatch.GetTimestamp();
+        _borderTimer.Interval = BorderBurstInterval;
+        _borderTimer.Start();
+    }
+
+    private void RefreshBorder()
+    {
+        if (_border?.IsShowing != true || _borderTimer is null)
+        {
+            _borderTimer?.Stop();
+            return;
+        }
+
+        _border.Refresh();
+        if (Stopwatch.GetElapsedTime(_borderChangedAt) >= BorderBurstLength)
+            _borderTimer.Interval = BorderRefresh;
+    }
 
     private void ShowTabBars(OverlayScene scene) => Guard("updating the tab bars", () =>
     {
@@ -414,6 +459,7 @@ public sealed class Bootstrapper : IManagerUi
         _saveTimer?.Stop();
         _trayTimer?.Stop();
         _titleTimer?.Stop();
+        _borderTimer?.Stop();
         Guard("stopping the activation pipe", () => _pipe?.Dispose());
         Guard("stopping the window manager", () => _host?.Dispose());
         HideOverlays();
@@ -487,9 +533,9 @@ public sealed class Bootstrapper : IManagerUi
         };
     }
 
-    private DispatcherTimer Timer(TimeSpan interval, Action tick)
+    private DispatcherTimer Timer(TimeSpan interval, Action tick, DispatcherPriority priority = DispatcherPriority.Background)
     {
-        var timer = new DispatcherTimer(DispatcherPriority.Background, _app.Dispatcher) { Interval = interval };
+        var timer = new DispatcherTimer(priority, _app.Dispatcher) { Interval = interval };
         timer.Tick += (_, _) => Guard("timer", tick);
         return timer;
     }
