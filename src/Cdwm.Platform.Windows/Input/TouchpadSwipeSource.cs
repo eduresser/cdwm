@@ -102,6 +102,7 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
         private readonly ushort _countLink;
         private readonly SwipeDetector _detector;
         private readonly Dictionary<uint, TouchContact> _active = [];
+        private bool _closedTaskView;
 
         private Pad(GCHandle preparsed, ushort[] fingerLinks, ushort countLink, int width, int height)
         {
@@ -236,7 +237,21 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
             foreach (var contact in _active.Values)
                 contacts[n++] = contact;
 
-            switch (_detector.Feed(contacts))
+            var signal = _detector.Feed(contacts);
+            if (contacts.Length == 0)
+                _closedTaskView = false;
+
+            // Three fingers landing on Task View close it; the rest of that touch makes and switches nothing.
+            if (signal == SwipeSignal.ThreeFingersDown && !_closedTaskView && TaskViewOnScreen())
+            {
+                _closedTaskView = true;
+                MaskKeyInjector.InjectEscape();
+            }
+
+            if (_closedTaskView)
+                return;
+
+            switch (signal)
             {
                 case SwipeSignal.ThreeFingersDown:
                     sink.Post(new KeyAction(ActionKind.SwipePrepareWorkspaces));
@@ -251,6 +266,19 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
                     sink.Post(new KeyAction(ActionKind.SwipeCleanup));
                     break;
             }
+        }
+
+        // Task View (and Alt+Tab) is a Xaml island that holds the foreground while shown.
+        private static bool TaskViewOnScreen()
+        {
+            var window = Native.GetForegroundWindow();
+            if (window == 0)
+                return false;
+
+            const string taskView = "XamlExplorerHostIslandWindow";
+            char* buffer = stackalloc char[taskView.Length + 2];
+            var length = Native.GetClassNameW(window, buffer, taskView.Length + 2);
+            return new ReadOnlySpan<char>(buffer, length).SequenceEqual(taskView);
         }
 
         private static bool TipDown(ushort link, nint preparsed, byte* report, uint length)

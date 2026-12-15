@@ -59,7 +59,8 @@ Ctrl+Alt+Del are never intercepted. Apps started with Super+T/B/F run as your no
 
 On a precision touchpad, a three-finger horizontal swipe past the last (or first) workspace creates a temporary empty
 one, like Super+Ctrl+arrow does. That workspace is made when the fingers land; if the swipe turns out vertical (Task
-View), the unused empty workspaces are removed right away.
+View), the unused empty workspaces are removed right away. Three fingers touching the touchpad while Task View is
+shown close it, and that touch makes or switches no workspace.
 
 Each workspace is a Windows virtual desktop and each monitor has its own layout per workspace. An empty workspace you
 leave is removed, unless you renamed it in Task View. Super+Tab and Super+W remove the empty ones before showing it.
