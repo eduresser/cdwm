@@ -6,7 +6,8 @@ namespace Cdwm.Core.Tests.Windows;
 public class WindowClassifierTests
 {
     private const WindowStyles AppStyle =
-        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu;
+        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu |
+        WindowStyles.MinimizeBox | WindowStyles.MaximizeBox;
 
     private static readonly Rect Monitor = new(0, 0, 1920, 1080);
 
@@ -108,6 +109,16 @@ public class WindowClassifierTests
         Assert.Equal(new Classification(WindowDisposition.Float, ClassificationReason.FixedSize, null), Classify(noFrame));
         Assert.Equal(ClassificationReason.FixedSize, Classify(minEqualsMax).Reason);
         Assert.Equal(WindowDisposition.Tile, Classify(unknownMax).Disposition);
+    }
+
+    [Fact]
+    public void Resizable_window_without_a_maximize_box_floats_unless_a_rule_says_otherwise()
+    {
+        var progress = App("explorer.exe", "OperationStatusWindow") with { Style = AppStyle & ~WindowStyles.MaximizeBox };
+        var force = new ExceptionRule("force-tile", WindowDisposition.Tile, @"explorer\.exe", "OperationStatusWindow", null, null);
+
+        Assert.Equal(new Classification(WindowDisposition.Float, ClassificationReason.NoMaximizeBox, null), Classify(progress));
+        Assert.Equal(WindowDisposition.Tile, Classify(progress, false, force).Disposition);
     }
 
     public static TheoryData<string, ClassificationReason> DialogShapes => new()

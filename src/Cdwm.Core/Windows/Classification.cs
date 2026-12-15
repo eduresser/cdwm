@@ -24,6 +24,7 @@ public enum ClassificationReason
     FixedSize,
     Dialog,
     OwnedWindow,
+    NoMaximizeBox,
     BuiltInFloat,
     Unreadable,
 }

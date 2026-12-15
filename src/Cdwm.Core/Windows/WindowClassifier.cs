@@ -62,6 +62,9 @@ public sealed class WindowClassifier
             return Classification.Float(ClassificationReason.Dialog);
         if (s.Owner is not null)
             return Classification.Float(ClassificationReason.OwnedWindow);
+        // A captioned window that cannot be maximized is a utility window (copy progress, small tools), not an app surface.
+        if (!s.Style.HasFlag(WindowStyles.MaximizeBox))
+            return Classification.Float(ClassificationReason.NoMaximizeBox);
 
         return Classification.Tile();
     }
