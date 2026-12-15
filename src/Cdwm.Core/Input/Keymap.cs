@@ -118,6 +118,7 @@ public sealed class Keymap
         map.Bind(super, VirtualKeys.Letter('B'), new KeyAction(ActionKind.LaunchBrowser));
         map.Bind(super, VirtualKeys.Letter('F'), new KeyAction(ActionKind.LaunchFiles));
         map.Bind(super, VirtualKeys.Tab, new KeyAction(ActionKind.OpenTaskView));
+        map.Bind(super, VirtualKeys.Letter('W'), new KeyAction(ActionKind.OpenTaskView));
 
         return map;
     }

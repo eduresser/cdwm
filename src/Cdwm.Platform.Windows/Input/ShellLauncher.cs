@@ -31,6 +31,13 @@ public sealed class ShellLauncher
     {
         try
         {
+            if (kind == LaunchKind.TaskView)
+            {
+                if (!MaskKeyInjector.InjectWinTab())
+                    _log("launch TaskView: key injection failed");
+                return;
+            }
+
             var command = LaunchResolver.Resolve(kind, overrides ?? LaunchOverrides.None, _environment);
             var fileName = Environment.ExpandEnvironmentVariables(command.FileName);
             var arguments = Environment.ExpandEnvironmentVariables(command.Arguments);

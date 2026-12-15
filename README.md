@@ -51,9 +51,10 @@ Super is either Windows key. Directions use the arrows only.
 | Super+Shift+1..9 / Super+Shift+0 | Move the window to workspace 1–9 / to the empty one at the end, and follow it |
 | Super+Alt+←→↑↓ | Focus the monitor in that direction |
 | Super+Shift+Alt+←→↑↓ | Move the window to the monitor in that direction and follow it |
+| Super+Tab / Super+W | Open Task View (workspaces) |
 | Super+T / Super+B / Super+F | Open Windows Terminal / the default browser / your home folder in Explorer |
 
-Other Windows shortcuts keep working: Win alone still opens Start, and Win+L, Win+Tab, Win+A, Win+W, Win+Space and
+Other Windows shortcuts keep working: Win alone still opens Start, and Win+L, Win+A, Win+Space and
 Ctrl+Alt+Del are never intercepted. Apps started with Super+T/B/F run as your normal (non-administrator) user.
 
 On a precision touchpad, a three-finger horizontal swipe past the last (or first) workspace creates a temporary empty

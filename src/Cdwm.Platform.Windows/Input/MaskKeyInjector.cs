@@ -18,11 +18,22 @@ internal static class MaskKeyInjector
         return Native.SendInput(2, inputs, sizeof(Native.INPUT)) == 2;
     }
 
-    private static Native.INPUT KeyInput(uint flags)
+    // Win+Tab typed by the shell itself: the Task View opens and stays open after Win is released.
+    public static unsafe bool InjectWinTab()
+    {
+        var inputs = stackalloc Native.INPUT[4];
+        inputs[0] = KeyInput(0, VirtualKeys.LWin);
+        inputs[1] = KeyInput(0, VirtualKeys.Tab);
+        inputs[2] = KeyInput(Native.KEYEVENTF_KEYUP, VirtualKeys.Tab);
+        inputs[3] = KeyInput(Native.KEYEVENTF_KEYUP, VirtualKeys.LWin);
+        return Native.SendInput(4, inputs, sizeof(Native.INPUT)) == 4;
+    }
+
+    private static Native.INPUT KeyInput(uint flags, ushort vk = VirtualKeys.MaskKey)
     {
         var input = default(Native.INPUT);
         input.type = Native.INPUT_KEYBOARD;
-        input.u.ki.wVk = VirtualKeys.MaskKey;
+        input.u.ki.wVk = vk;
         input.u.ki.dwFlags = flags;
         input.u.ki.dwExtraInfo = Marker;
         return input;
