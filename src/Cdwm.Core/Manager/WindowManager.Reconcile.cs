@@ -519,6 +519,10 @@ public sealed partial class WindowManager
                 CatchUp(tracked, window, desktop);
         }
 
+        // The outline follows the window that really has the keyboard, whatever the foreground events said.
+        if (snapshot.Foreground is { } active && active != _foreground && alive.TryGetValue(active, out var current))
+            OnForeground(current);
+
         Enforce(alive, now);
         Audit();
     }

@@ -41,6 +41,7 @@ public sealed partial class WindowManager
     private WindowId? _focused;
     private WindowId? _pendingForeground;
     private WindowId? _foreground;
+    private DateTimeOffset? _launchedAt;
     private long _focusStamp;
     private bool _started;
     private OverlayScene? _lastScene;
@@ -566,11 +567,18 @@ public sealed partial class WindowManager
                 break;
             case ActionKind.FocusMonitor: FocusMonitor(action.Direction); break;
             case ActionKind.MoveToMonitor: MoveToMonitor(action.Direction); break;
-            case ActionKind.LaunchTerminal: Emit(new LaunchApp(LaunchKind.Terminal, _settings.Launch)); break;
-            case ActionKind.LaunchBrowser: Emit(new LaunchApp(LaunchKind.Browser, _settings.Launch)); break;
-            case ActionKind.LaunchFiles: Emit(new LaunchApp(LaunchKind.Files, _settings.Launch)); break;
+            case ActionKind.LaunchTerminal: Launch(LaunchKind.Terminal); break;
+            case ActionKind.LaunchBrowser: Launch(LaunchKind.Browser); break;
+            case ActionKind.LaunchFiles: Launch(LaunchKind.Files); break;
             case ActionKind.OpenTaskView: Emit(new LaunchApp(LaunchKind.TaskView, LaunchOverrides.None)); break;
         }
+    }
+
+    // CDWM holds no foreground right when a hotkey starts an app, so the window it opens is activated explicitly.
+    private void Launch(LaunchKind kind)
+    {
+        _launchedAt = _time.GetUtcNow();
+        Emit(new LaunchApp(kind, _settings.Launch));
     }
 
     // The focused managed window, only while its desktop is on screen.

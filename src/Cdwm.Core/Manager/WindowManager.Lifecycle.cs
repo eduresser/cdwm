@@ -130,13 +130,25 @@ public sealed partial class WindowManager
                 FirstFloat(tracked, space, area);
         }
 
-        if (_pendingForeground == id)
+        var launched = _launchedAt is { } at && _time.GetUtcNow() - at <= LaunchActivationWindow
+            && !snapshot.IsOwnProcess && !snapshot.IsMinimized && key.DesktopId == CurrentDesktop;
+        if (launched)
+            _launchedAt = null;
+
+        var reportedActive = _pendingForeground == id;
+        if (reportedActive)
         {
             _pendingForeground = null;
             _foreground = id;
             Touch(tracked);
         }
+
+        // Windows may report a new window active without giving it the keyboard: ask again once it is placed.
+        if (launched || reportedActive)
+            Emit(new FocusWindowCommand(id));
     }
+
+    private static readonly TimeSpan LaunchActivationWindow = TimeSpan.FromSeconds(5);
 
     private void FirstFloat(TrackedWindow tracked, Space space, Rect area)
     {
