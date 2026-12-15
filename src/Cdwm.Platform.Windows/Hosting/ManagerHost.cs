@@ -460,7 +460,9 @@ public sealed class ManagerHost : IDisposable
         try
         {
             var alive = _enumerator.EnumerateAsync().GetAwaiter().GetResult();
-            return new ReconcileSnapshot(alive.BottomToTop, alive.DesktopOf, LeftButtonDown());
+            var foreground = Native.GetForegroundWindow();
+            return new ReconcileSnapshot(alive.BottomToTop, alive.DesktopOf, LeftButtonDown(),
+                foreground == 0 ? null : new WindowId(foreground));
         }
         catch (Exception ex)
         {

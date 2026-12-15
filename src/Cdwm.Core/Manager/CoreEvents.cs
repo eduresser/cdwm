@@ -75,4 +75,5 @@ public sealed record PlacementFailed(WindowId Window, PlacementError Error) : Co
 public sealed record ReconcileSnapshot(
     IReadOnlyList<WindowSnapshot> Alive,
     IReadOnlyDictionary<WindowId, Guid> DesktopOf,
-    bool LeftButtonDown) : CoreEvent;
+    bool LeftButtonDown,
+    WindowId? Foreground = null) : CoreEvent;
