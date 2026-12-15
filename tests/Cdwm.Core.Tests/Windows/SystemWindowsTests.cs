@@ -6,7 +6,7 @@ namespace Cdwm.Core.Tests.Windows;
 public class SystemWindowsTests
 {
     private const WindowStyles AppStyle =
-        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu;
+        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu | WindowStyles.MaximizeBox;
 
     private static WindowSnapshot App(string process, string cls, string title = "Window", bool own = false) => new(
         Id: new WindowId(0x4242),

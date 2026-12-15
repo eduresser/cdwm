@@ -21,7 +21,7 @@ public static class GeometricFocus
         var result = new List<(WindowId id, Rect visible)>();
         foreach (var w in windows)
         {
-            if (!w.Tiled || !w.OnCurrentDesktop || w.Minimized || w.Maximized || w.Fullscreen || w.Cloaked ||
+            if (!w.OnCurrentDesktop || w.Minimized || w.Maximized || w.Fullscreen || w.Cloaked ||
                 !w.ActiveInStack || w.Visible.IsEmpty)
             {
                 continue;

@@ -46,7 +46,7 @@ public sealed class ManagerFixture
         new("MON-2", new Rect(1920, 0, 1920, 1080), new Rect(1920, 0, 1920, 1040), 96, false);
 
     public const WindowStyles AppStyle =
-        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu;
+        WindowStyles.Visible | WindowStyles.Caption | WindowStyles.ThickFrame | WindowStyles.SysMenu | WindowStyles.MaximizeBox;
 
     public ManagerFixture(CoreSettings? settings = null)
     {

@@ -553,7 +553,13 @@ public sealed partial class WindowManager
     {
         var before = tracked.Classification.Disposition;
         tracked.Snapshot = window;
-        tracked.Classification = _classifier.Classify(window);
+        var reclassified = _classifier.Classify(window);
+        // Some toolkits reshape a window after showing it (a resizable window made fixed-size, say). Moving it
+        // between the tiling and floating would re-lay out every neighbour for an instant, so the first answer stands.
+        if (before != WindowDisposition.Ignore && reclassified.Disposition != WindowDisposition.Ignore)
+            return;
+
+        tracked.Classification = reclassified;
         var after = tracked.Classification.Disposition;
         if (after == before || tracked.Denied)
             return;
