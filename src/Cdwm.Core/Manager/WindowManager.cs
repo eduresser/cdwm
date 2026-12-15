@@ -640,7 +640,16 @@ public sealed partial class WindowManager
             if (space.IsMaximized(tracked.Id) && !UnmaximizeToMove(tracked, space))
                 return;
             if (FocusedNode(tracked, space) is not { } node)
+            {
+                // No slot to move within, so the only move left is to the neighbouring workspace.
+                if (dir is Direction.Left or Direction.Right)
+                {
+                    Workspace(new KeyAction(
+                        dir == Direction.Left ? ActionKind.MoveToPreviousWorkspace : ActionKind.MoveToNextWorkspace));
+                }
+
                 return;
+            }
 
             if (node is Leaf { Stack.Windows.Count: > 1 } stack)
             {

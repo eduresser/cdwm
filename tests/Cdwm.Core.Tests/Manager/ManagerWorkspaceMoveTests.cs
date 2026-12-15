@@ -44,6 +44,20 @@ public class ManagerWorkspaceMoveTests
         world.Space(desktop).Tree.LeafOf(window.Id)!.LastRect;
 
     [Fact]
+    public void A_floating_window_has_no_slot_to_move_so_a_horizontal_move_sends_it_to_the_neighbouring_workspace()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new ActionRequested(new KeyAction(ActionKind.ToggleFloating)));
+        Assert.Equal(WindowState.Floating, world.Manager.View.StateOf(A.Id));
+
+        var moved = world.Handle(new ActionRequested(new KeyAction(ActionKind.Move, Direction.Right)));
+
+        var plan = Assert.Single(moved.OfType<RunDesktopPlan>()).Plan;
+        Assert.Contains(new MoveWindowToDesktop(A.Id, new DesktopRef.Existing(Desktop2)), plan.Ops);
+        Assert.Empty(world.Handle(new ActionRequested(new KeyAction(ActionKind.Move, Direction.Up))).OfType<RunDesktopPlan>());
+    }
+
+    [Fact]
     public void Moving_to_an_existing_workspace_places_the_window_inside_the_plan_and_the_waiting_ones_once_shown()
     {
         var world = TwoBesideOneAhead();

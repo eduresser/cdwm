@@ -52,14 +52,27 @@ public class GeometricFocusTests
     }
 
     [Fact]
-    public void Minimized_maximized_and_floating_windows_are_never_chosen()
+    public void Floating_windows_are_chosen_like_tiled_ones()
+    {
+        var windows = new[]
+        {
+            new FocusWindow(A, new Rect(0, 0, 500, 1080), Tiled: true),
+            new FocusWindow(B, new Rect(600, 200, 300, 400), Tiled: false),
+            new FocusWindow(C, new Rect(700, 200, 300, 400), Tiled: false, Minimized: true),
+        };
+
+        Assert.Equal(B, GeometricFocus.Next(A, Direction.Right, GeometricFocus.Candidates(windows)));
+        Assert.Equal(A, GeometricFocus.Next(B, Direction.Left, GeometricFocus.Candidates(windows)));
+    }
+
+    [Fact]
+    public void Minimized_maximized_and_hidden_windows_are_never_chosen()
     {
         var hidden = new[]
         {
             new FocusWindow(A, new Rect(0, 0, 500, 1080), Tiled: true),
             new FocusWindow(B, new Rect(600, 0, 300, 1080), Tiled: true, Minimized: true),
             new FocusWindow(C, new Rect(620, 0, 300, 1080), Tiled: true, Maximized: true),
-            new FocusWindow(new WindowId(5), new Rect(640, 0, 300, 1080), Tiled: false),
             new FocusWindow(new WindowId(6), new Rect(660, 0, 300, 1080), Tiled: true, ActiveInStack: false),
             new FocusWindow(new WindowId(7), new Rect(680, 0, 300, 1080), Tiled: true, OnCurrentDesktop: false),
         };
