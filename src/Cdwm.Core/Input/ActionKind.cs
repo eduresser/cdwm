@@ -29,6 +29,7 @@ public enum ActionKind
     SwipePrepareWorkspaces,
     SwipePreviousWorkspace,
     SwipeNextWorkspace,
+    SwipeCleanup,
     MoveToPreviousWorkspace,
     MoveToNextWorkspace,
     GoToWorkspace,

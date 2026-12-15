@@ -51,16 +51,18 @@ Super is either Windows key. Directions use the arrows only.
 | Super+Shift+1..9 / Super+Shift+0 | Move the window to workspace 1–9 / to the empty one at the end, and follow it |
 | Super+Alt+←→↑↓ | Focus the monitor in that direction |
 | Super+Shift+Alt+←→↑↓ | Move the window to the monitor in that direction and follow it |
+| Super+Tab / Super+W | Open Task View (workspaces) |
 | Super+T / Super+B / Super+F | Open Windows Terminal / the default browser / your home folder in Explorer |
 
-Other Windows shortcuts keep working: Win alone still opens Start, and Win+L, Win+Tab, Win+A, Win+W, Win+Space and
+Other Windows shortcuts keep working: Win alone still opens Start, and Win+L, Win+A, Win+Space and
 Ctrl+Alt+Del are never intercepted. Apps started with Super+T/B/F run as your normal (non-administrator) user.
 
 On a precision touchpad, a three-finger horizontal swipe past the last (or first) workspace creates a temporary empty
-one, like Super+Ctrl+arrow does.
+one, like Super+Ctrl+arrow does. That workspace is made when the fingers land; if the swipe turns out vertical (Task
+View), the unused empty workspaces are removed right away.
 
 Each workspace is a Windows virtual desktop and each monitor has its own layout per workspace. An empty workspace you
-leave is removed, unless you renamed it in Task View.
+leave is removed, unless you renamed it in Task View. Super+Tab and Super+W remove the empty ones before showing it.
 
 ### Mouse
 

@@ -65,7 +65,6 @@ public class KeymapTests
     [InlineData((ushort)'L')]
     [InlineData((ushort)'E')]
     [InlineData((ushort)'A')]
-    [InlineData((ushort)'W')]
     [InlineData((ushort)0x20)]
     [InlineData((ushort)'V')]
     [InlineData((ushort)'D')]
@@ -79,6 +78,7 @@ public class KeymapTests
     public void Super_tab_opens_task_view_and_no_other_tab_chord_is_bound()
     {
         Assert.Equal(new KeyAction(ActionKind.OpenTaskView), Resolve(Super, VirtualKeys.Tab));
+        Assert.Equal(new KeyAction(ActionKind.OpenTaskView), Resolve(Super, VirtualKeys.Letter('W')));
         Assert.Null(Resolve(Super | Shift, VirtualKeys.Tab));
         Assert.Null(Resolve(Super | Ctrl, VirtualKeys.Tab));
         Assert.Null(Resolve(Super | Alt, VirtualKeys.Tab));

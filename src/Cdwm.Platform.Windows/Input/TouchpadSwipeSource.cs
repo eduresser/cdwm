@@ -247,6 +247,9 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
                 case SwipeSignal.FingersRight:
                     sink.Post(new KeyAction(ActionKind.SwipePreviousWorkspace));
                     break;
+                case SwipeSignal.FingersVertical:
+                    sink.Post(new KeyAction(ActionKind.SwipeCleanup));
+                    break;
             }
         }
 

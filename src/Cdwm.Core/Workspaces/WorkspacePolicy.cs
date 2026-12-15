@@ -67,6 +67,16 @@ public sealed class WorkspacePolicy
         return ops.Count == 0 ? WorkspacePlan.None : new WorkspacePlan(ops);
     }
 
+    // Ignores the settle window: a swipe that turned out vertical switches nothing, so nothing is still being created.
+    public WorkspacePlan CleanupNow(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
+    {
+        if (!Usable(l, occupied, c))
+            return WorkspacePlan.None;
+
+        var ops = RemovalOps(l, occupied, keep: null, force: true);
+        return ops.Count == 0 ? WorkspacePlan.None : new WorkspacePlan(ops);
+    }
+
     public WorkspacePlan Next(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c) =>
         Walk(+1, l, occupied, c);
 
@@ -225,10 +235,10 @@ public sealed class WorkspacePolicy
         return new WorkspacePlan(ops);
     }
 
-    private List<DesktopOp> RemovalOps(DesktopLayout l, IReadOnlySet<Guid> occupied, Guid? keep)
+    private List<DesktopOp> RemovalOps(DesktopLayout l, IReadOnlySet<Guid> occupied, Guid? keep, bool force = false)
     {
         var ops = new List<DesktopOp>();
-        if (!IsSettled)
+        if (!force && !IsSettled)
             return ops;
 
         var onScreen = l.Current!.Id;

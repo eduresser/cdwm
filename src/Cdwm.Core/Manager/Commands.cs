@@ -23,7 +23,7 @@ public sealed record CloseWindow(WindowId Window) : Command;
 
 public sealed record SetMaximized(WindowId Window, bool Maximized) : Command;
 
-public sealed record RunDesktopPlan(WorkspacePlan Plan) : Command;
+public sealed record RunDesktopPlan(WorkspacePlan Plan, LaunchKind? ThenLaunch = null) : Command;
 
 // Overlays has no single scene type yet (border plan, tab bars and drop preview are separate); the manager fills it.
 public sealed record UpdateOverlays(object Model) : Command;

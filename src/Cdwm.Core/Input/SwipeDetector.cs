@@ -8,6 +8,7 @@ public enum SwipeSignal
     ThreeFingersDown,
     FingersLeft,
     FingersRight,
+    FingersVertical,
 }
 
 // Recognises a horizontal three-finger swipe from touchpad frames. ThreeFingersDown comes with the first frame that has
@@ -70,10 +71,18 @@ public sealed class SwipeDetector
 
         var dx = x - _startX;
         var dy = (y - _startY) * _height / _width;
-        if (Math.Abs(dx) < MinTravel || Math.Abs(dx) < HorizontalBias * Math.Abs(dy))
-            return SwipeSignal.None;
+        if (Math.Abs(dx) >= MinTravel && Math.Abs(dx) >= HorizontalBias * Math.Abs(dy))
+        {
+            _fired = true;
+            return dx < 0 ? SwipeSignal.FingersLeft : SwipeSignal.FingersRight;
+        }
 
-        _fired = true;
-        return dx < 0 ? SwipeSignal.FingersLeft : SwipeSignal.FingersRight;
+        if (Math.Abs(dy) >= MinTravel && Math.Abs(dy) >= HorizontalBias * Math.Abs(dx))
+        {
+            _fired = true;
+            return SwipeSignal.FingersVertical;
+        }
+
+        return SwipeSignal.None;
     }
 }
