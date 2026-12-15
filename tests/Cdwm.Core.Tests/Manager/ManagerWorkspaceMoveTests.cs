@@ -253,4 +253,60 @@ public class ManagerWorkspaceMoveTests
         var scene = (OverlayScene)Assert.Single(back.OfType<UpdateOverlays>()).Model;
         Assert.Contains(A.Id, Assert.Single(scene.Stacks).Members);
     }
+
+    [Fact]
+    public void A_swipe_toward_an_existing_neighbour_is_left_to_windows()
+    {
+        var world = TwoBesideOneAhead();
+
+        var commands = world.Handle(new ActionRequested(new KeyAction(ActionKind.SwipeNextWorkspace)));
+
+        Assert.Empty(commands.OfType<RunDesktopPlan>());
+    }
+
+    [Fact]
+    public void A_swipe_past_the_last_occupied_workspace_creates_one()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new DesktopsChanged(Layout(2), Caps));
+
+        var commands = world.Handle(new ActionRequested(new KeyAction(ActionKind.SwipeNextWorkspace)));
+
+        Assert.Contains(Assert.Single(commands.OfType<RunDesktopPlan>()).Plan.Ops, op => op is CreateDesktop);
+    }
+
+    [Fact]
+    public void Fingers_landing_on_the_last_occupied_workspace_create_the_next_one_without_switching()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new DesktopsChanged(Layout(2), Caps));
+
+        var commands = world.Handle(new ActionRequested(new KeyAction(ActionKind.SwipePrepareWorkspaces)));
+
+        var ops = Assert.Single(commands.OfType<RunDesktopPlan>()).Plan.Ops;
+        Assert.Contains(ops, op => op is CreateDesktop);
+        Assert.DoesNotContain(ops, op => op is SwitchDesktop);
+    }
+
+    [Fact]
+    public void Fingers_landing_on_a_middle_workspace_create_nothing()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+
+        var commands = world.Handle(new ActionRequested(new KeyAction(ActionKind.SwipePrepareWorkspaces)));
+
+        Assert.Empty(commands.OfType<RunDesktopPlan>());
+    }
+
+    [Fact]
+    public void A_swipe_back_from_a_middle_workspace_is_left_to_windows()
+    {
+        var world = TwoBesideOneAhead();
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+
+        var commands = world.Handle(new ActionRequested(new KeyAction(ActionKind.SwipePreviousWorkspace)));
+
+        Assert.Empty(commands.OfType<RunDesktopPlan>());
+    }
 }
