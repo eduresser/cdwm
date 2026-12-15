@@ -7,6 +7,7 @@ public static class VirtualKeys
     public const ushort Shift = 0x10;
     public const ushort Control = 0x11;
     public const ushort Menu = 0x12;
+    public const ushort Tab = 0x09;
     public const ushort Escape = 0x1B;
     public const ushort Space = 0x20;
     public const ushort Left = 0x25;

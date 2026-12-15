@@ -5,6 +5,7 @@ public enum LaunchKind
     Terminal,
     Browser,
     Files,
+    TaskView,
 }
 
 public sealed record LaunchOverrides(string? Terminal, string? Browser, string? Files)
@@ -34,6 +35,7 @@ public static class LaunchResolver
     public const string PowerShell = "powershell.exe";
     public const string Explorer = "explorer.exe";
     public const string BrowserFallbackUrl = "https://";
+    public const string TaskViewArguments = "shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}";
 
     public static LaunchCommand Resolve(LaunchKind kind, LaunchOverrides overrides, ILaunchEnvironment env)
     {
@@ -49,6 +51,7 @@ public static class LaunchResolver
             LaunchKind.Terminal => new LaunchCommand(NonBlankOr(env.WindowsTerminalPath, PowerShell), ""),
             LaunchKind.Browser => new LaunchCommand(NonBlankOr(env.HttpHandlerPath, BrowserFallbackUrl), ""),
             LaunchKind.Files => new LaunchCommand(Explorer, $"\"{env.UserProfilePath}\""),
+            LaunchKind.TaskView => new LaunchCommand(Explorer, TaskViewArguments),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown launch kind."),
         };
     }

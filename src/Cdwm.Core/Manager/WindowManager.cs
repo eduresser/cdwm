@@ -569,6 +569,7 @@ public sealed partial class WindowManager
             case ActionKind.LaunchTerminal: Emit(new LaunchApp(LaunchKind.Terminal, _settings.Launch)); break;
             case ActionKind.LaunchBrowser: Emit(new LaunchApp(LaunchKind.Browser, _settings.Launch)); break;
             case ActionKind.LaunchFiles: Emit(new LaunchApp(LaunchKind.Files, _settings.Launch)); break;
+            case ActionKind.OpenTaskView: Emit(new LaunchApp(LaunchKind.TaskView, LaunchOverrides.None)); break;
         }
     }
 

@@ -63,7 +63,6 @@ public class KeymapTests
 
     [Theory]
     [InlineData((ushort)'L')]
-    [InlineData((ushort)0x09)]
     [InlineData((ushort)'E')]
     [InlineData((ushort)'A')]
     [InlineData((ushort)'W')]
@@ -74,6 +73,17 @@ public class KeymapTests
     public void Windows_own_super_chords_are_not_bound(ushort vk)
     {
         Assert.Null(Resolve(Super, vk));
+    }
+
+    [Fact]
+    public void Super_tab_opens_task_view_and_no_other_tab_chord_is_bound()
+    {
+        Assert.Equal(new KeyAction(ActionKind.OpenTaskView), Resolve(Super, VirtualKeys.Tab));
+        Assert.Null(Resolve(Super | Shift, VirtualKeys.Tab));
+        Assert.Null(Resolve(Super | Ctrl, VirtualKeys.Tab));
+        Assert.Null(Resolve(Super | Alt, VirtualKeys.Tab));
+        Assert.Null(Resolve(Alt, VirtualKeys.Tab));
+        Assert.Null(Resolve(Ctrl, VirtualKeys.Tab));
     }
 
     [Fact]
