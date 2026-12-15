@@ -33,11 +33,12 @@ public class SwipeDetectorTests
     }
 
     [Fact]
-    public void Short_or_vertical_movement_does_not_fire()
+    public void Short_movement_does_not_fire_and_a_vertical_one_is_reported_once()
     {
         Three(500);
         Assert.Equal(SwipeSignal.None, Three(450));
-        Assert.Equal(SwipeSignal.None, Three(450, 100));
+        Assert.Equal(SwipeSignal.FingersVertical, Three(450, 100));
+        Assert.Equal(SwipeSignal.None, Three(450, 20));
     }
 
     [Fact]

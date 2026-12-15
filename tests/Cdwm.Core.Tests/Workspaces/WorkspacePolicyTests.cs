@@ -59,6 +59,21 @@ public class WorkspacePolicyTests
     }
 
     [Fact]
+    public void A_vertical_swipe_removes_the_workspace_made_ready_for_a_horizontal_one_without_waiting()
+    {
+        var layout = Layout(1, D1, D2);
+        var (policy, _) = SettledOn(layout);
+
+        Assert.Equal(new DesktopOp[] { new CreateDesktop(2) }, policy.PrepareSwipe(layout, Occupied(D2), Win11).Ops);
+        var made = Layout(1, D1, D2, D3);
+        Assert.True(policy.Cleanup(made, Occupied(D2), Win11).IsEmpty);
+
+        var plan = policy.CleanupNow(made, Occupied(D2), Win11);
+
+        Assert.Equal(new DesktopOp[] { new RemoveDesktop(D3, D2), new RemoveDesktop(D1, D2) }, plan.Ops);
+    }
+
+    [Fact]
     public void Cleanup_keeps_the_empty_workspace_on_screen_and_removes_the_other()
     {
         var layout = Layout(0, D1, D2);

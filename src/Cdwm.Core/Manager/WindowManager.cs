@@ -560,6 +560,7 @@ public sealed partial class WindowManager
             case ActionKind.SwipePrepareWorkspaces:
             case ActionKind.SwipePreviousWorkspace:
             case ActionKind.SwipeNextWorkspace:
+            case ActionKind.SwipeCleanup:
             case ActionKind.GoToWorkspace:
             case ActionKind.GoToLastWorkspace:
             case ActionKind.MoveToPreviousWorkspace:
@@ -573,8 +574,20 @@ public sealed partial class WindowManager
             case ActionKind.LaunchTerminal: Launch(LaunchKind.Terminal); break;
             case ActionKind.LaunchBrowser: Launch(LaunchKind.Browser); break;
             case ActionKind.LaunchFiles: Launch(LaunchKind.Files); break;
-            case ActionKind.OpenTaskView: Emit(new LaunchApp(LaunchKind.TaskView, LaunchOverrides.None)); break;
+            case ActionKind.OpenTaskView: OpenTaskView(); break;
         }
+    }
+
+    // Empty workspaces are removed first so Task View does not list them; the launch waits for the removal.
+    private void OpenTaskView()
+    {
+        var plan = _drag is null && _policy.IsSettled
+            ? _policy.Cleanup(_layout, Occupancy(), _caps)
+            : WorkspacePlan.None;
+        if (plan.IsEmpty)
+            Emit(new LaunchApp(LaunchKind.TaskView, LaunchOverrides.None));
+        else
+            Emit(new RunDesktopPlan(plan, LaunchKind.TaskView));
     }
 
     // CDWM holds no foreground right when a hotkey starts an app, so the window it opens is activated explicitly.
@@ -907,6 +920,8 @@ public sealed partial class WindowManager
                     ? _policy.Next(_layout, occupied, _caps)
                     : WorkspacePlan.None;
                 break;
+            // A vertical swipe opens Task View, so the workspaces made ready for a horizontal one will not be used.
+            case ActionKind.SwipeCleanup: plan = _policy.CleanupNow(_layout, occupied, _caps); break;
             case ActionKind.GoToWorkspace: plan = _policy.GoTo(action.Number, _layout, occupied, _caps); break;
             case ActionKind.GoToLastWorkspace: plan = _policy.GoToLast(_layout, occupied, _caps); break;
             default:

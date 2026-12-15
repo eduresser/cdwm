@@ -179,6 +179,9 @@ internal sealed class CommandExecutor
                     _log.Error(Area, $"desktop plan of {command.Plan.Ops.Count} steps failed", task.Exception);
                 else if (!task.Result)
                     _log.Warn(Area, $"desktop plan of {command.Plan.Ops.Count} steps did not complete");
+
+                if (command.ThenLaunch is { } kind)
+                    _launcher.Launch(kind, Cdwm.Core.Input.LaunchOverrides.None);
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,

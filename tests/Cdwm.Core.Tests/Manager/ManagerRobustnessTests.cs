@@ -330,6 +330,28 @@ public class ManagerRobustnessTests
         }
     }
 
+    [Fact]
+    public void Task_view_waits_for_the_removal_of_empty_desktops_and_launches_at_once_when_there_are_none()
+    {
+        var world = ExactWorld();
+        world.Start([A], foreground: A.Id, desktopOf: new Dictionary<WindowId, Guid> { [A.Id] = Desktop2 });
+        world.Handle(new DesktopsChanged(Layout(1), Caps));
+        world.Time.Advance(TimeSpan.FromMilliseconds(700));
+
+        var open = world.Handle(new ActionRequested(new KeyAction(ActionKind.OpenTaskView)));
+
+        var run = Assert.Single(open.OfType<RunDesktopPlan>());
+        Assert.Equal(LaunchKind.TaskView, run.ThenLaunch);
+        Assert.Equal<DesktopOp>([new RemoveDesktop(Desktop3, Desktop2), new RemoveDesktop(Desktop1, Desktop2)], run.Plan.Ops);
+        Assert.Empty(open.OfType<LaunchApp>());
+
+        world.Handle(new DesktopsChanged(new DesktopLayout([Layout(1).Desktops[1]], 0), Caps));
+        var again = world.Handle(new ActionRequested(new KeyAction(ActionKind.OpenTaskView)));
+
+        Assert.Empty(again.OfType<RunDesktopPlan>());
+        Assert.Equal(LaunchKind.TaskView, Assert.Single(again.OfType<LaunchApp>()).Kind);
+    }
+
     private static ManagerFixture StackOfAAndCBesideB()
     {
         var world = ExactWorld();
