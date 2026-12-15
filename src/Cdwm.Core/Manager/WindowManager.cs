@@ -557,6 +557,9 @@ public sealed partial class WindowManager
             case ActionKind.Close: WithFocused((t, _) => Emit(new CloseWindow(t.Id))); break;
             case ActionKind.PreviousWorkspace:
             case ActionKind.NextWorkspace:
+            case ActionKind.SwipePrepareWorkspaces:
+            case ActionKind.SwipePreviousWorkspace:
+            case ActionKind.SwipeNextWorkspace:
             case ActionKind.GoToWorkspace:
             case ActionKind.GoToLastWorkspace:
             case ActionKind.MoveToPreviousWorkspace:
@@ -893,6 +896,17 @@ public sealed partial class WindowManager
         {
             case ActionKind.PreviousWorkspace: plan = _policy.Previous(_layout, occupied, _caps); break;
             case ActionKind.NextWorkspace: plan = _policy.Next(_layout, occupied, _caps); break;
+            // Windows switches to an existing neighbour by itself; only the edge needs CDWM to create a workspace.
+            // Fingers just landed: Windows' live swipe slides into whatever exists, so the neighbour has to exist already.
+            case ActionKind.SwipePrepareWorkspaces: plan = _policy.PrepareSwipe(_layout, occupied, _caps); break;
+            case ActionKind.SwipePreviousWorkspace:
+                plan = _layout.CurrentIndex == 0 ? _policy.Previous(_layout, occupied, _caps) : WorkspacePlan.None;
+                break;
+            case ActionKind.SwipeNextWorkspace:
+                plan = _layout.CurrentIndex == _layout.Desktops.Count - 1
+                    ? _policy.Next(_layout, occupied, _caps)
+                    : WorkspacePlan.None;
+                break;
             case ActionKind.GoToWorkspace: plan = _policy.GoTo(action.Number, _layout, occupied, _caps); break;
             case ActionKind.GoToLastWorkspace: plan = _policy.GoToLast(_layout, occupied, _caps); break;
             default:

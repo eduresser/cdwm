@@ -18,6 +18,7 @@ public sealed class KeyboardHookThread : IDisposable
     private static KeyboardHookThread? s_active;
 
     private readonly ChordMachine _machine;
+    private readonly TouchpadSwipeSource _touchpad;
     private readonly Action<string> _log;
     private readonly HookWatchdog _watchdog = new();
     private readonly ManualResetEventSlim _ready = new(false);
@@ -29,6 +30,8 @@ public sealed class KeyboardHookThread : IDisposable
     private nint _window;
     private nint _hook;
     private bool _rawInputRegistered;
+    private bool _touchpadRegistered;
+    private bool _hidSeen;
     private bool _installed;
     private volatile bool _stopping;
     private Exception? _callbackFault;
@@ -39,6 +42,7 @@ public sealed class KeyboardHookThread : IDisposable
         ArgumentNullException.ThrowIfNull(keymap);
         ArgumentNullException.ThrowIfNull(sink);
         _machine = new ChordMachine(keymap, sink);
+        _touchpad = new TouchpadSwipeSource(sink, log ?? (_ => { }));
         _log = log ?? (_ => { });
     }
 
@@ -100,6 +104,10 @@ public sealed class KeyboardHookThread : IDisposable
             if (!_rawInputRegistered)
                 _log($"keyboard hook: raw input unavailable, watchdog disabled (error {Marshal.GetLastPInvokeError()})");
 
+            _touchpadRegistered = _window != 0 && TouchpadSwipeSource.Register(_window, Native.RIDEV_INPUTSINK);
+            _log(_touchpadRegistered
+                ? "touchpad: raw input registered"
+                : $"touchpad: raw input registration failed (error {Marshal.GetLastPInvokeError()})");
             _installed = InstallHook();
             _ready.Set();
             if (_installed)
@@ -182,6 +190,9 @@ public sealed class KeyboardHookThread : IDisposable
             _hook = 0;
             if (_rawInputRegistered)
                 RegisterRawInput(0, Native.RIDEV_REMOVE);
+            if (_touchpadRegistered)
+                TouchpadSwipeSource.Register(0, Native.RIDEV_REMOVE);
+            _touchpad.Dispose();
             if (_window != 0)
             {
                 Native.KillTimer(_window, ResizeTimerId);
@@ -387,6 +398,30 @@ public sealed class KeyboardHookThread : IDisposable
 
     private unsafe void OnRawInput(nint rawInput)
     {
+        var header = default(Native.RAWINPUTHEADER);
+        var headerBytes = (uint)sizeof(Native.RAWINPUTHEADER);
+        if (Native.GetRawInputData(rawInput, Native.RID_HEADER, &header, ref headerBytes, headerBytes) == uint.MaxValue)
+            return;
+        if (header.dwType == Native.RIM_TYPEHID)
+        {
+            if (!_hidSeen)
+            {
+                _hidSeen = true;
+                LogSafely("touchpad: first HID report received");
+            }
+
+            try
+            {
+                _touchpad.OnRawInput(rawInput, header.hDevice);
+            }
+            catch (Exception ex)
+            {
+                LogSafely($"touchpad: swipe reading failed ({ex.GetType().Name}: {ex.Message})");
+            }
+
+            return;
+        }
+
         const int BufferSize = 64;
         var buffer = stackalloc byte[BufferSize];
         var size = (uint)BufferSize;

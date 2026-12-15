@@ -73,6 +73,20 @@ public sealed class WorkspacePolicy
     public WorkspacePlan Previous(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c) =>
         Walk(-1, l, occupied, c);
 
+    // An empty workspace past each edge the current one touches, made without switching; unused ones are cleaned up later.
+    public WorkspacePlan PrepareSwipe(DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
+    {
+        if (!Usable(l, occupied, c) || !occupied.Contains(l.Current!.Id))
+            return WorkspacePlan.None;
+
+        var ops = new List<DesktopOp>();
+        if (l.CurrentIndex == l.Desktops.Count - 1)
+            ops.Add(new CreateDesktop(l.Desktops.Count));
+        if (l.CurrentIndex == 0 && CanCreateAt(-1, c))
+            ops.Add(new CreateDesktop(0));
+        return ops.Count == 0 ? WorkspacePlan.None : Issue(ops);
+    }
+
     public WorkspacePlan GoTo(int number, DesktopLayout l, IReadOnlySet<Guid> occupied, DesktopCapabilities c)
     {
         if (number is < 1 or > 9)

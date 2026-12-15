@@ -56,6 +56,9 @@ Super is either Windows key. Directions use the arrows only.
 Other Windows shortcuts keep working: Win alone still opens Start, and Win+L, Win+Tab, Win+A, Win+W, Win+Space and
 Ctrl+Alt+Del are never intercepted. Apps started with Super+T/B/F run as your normal (non-administrator) user.
 
+On a precision touchpad, a three-finger horizontal swipe past the last (or first) workspace creates a temporary empty
+one, like Super+Ctrl+arrow does.
+
 Each workspace is a Windows virtual desktop and each monitor has its own layout per workspace. An empty workspace you
 leave is removed, unless you renamed it in Task View.
 
