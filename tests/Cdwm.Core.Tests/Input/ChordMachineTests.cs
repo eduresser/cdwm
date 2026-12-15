@@ -29,6 +29,20 @@ public class ChordMachineTests
     private static KeyAction Step(Direction direction, int px) => new(ActionKind.ResizeStep, direction, AmountPx: px);
 
     [Fact]
+    public void Super_tab_opens_task_view_once_swallows_tab_and_masks_the_super_release()
+    {
+        Assert.Equal(KeyDecision.Pass, Down(VirtualKeys.LWin));
+
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Tab, 0));
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Tab, 500));
+        Assert.Equal(KeyDecision.Swallowed, Down(VirtualKeys.Tab, 533));
+        Assert.Equal(KeyDecision.Swallowed, Up(VirtualKeys.Tab, 600));
+
+        Assert.Equal(KeyDecision.MaskThenPass, Up(VirtualKeys.LWin));
+        Assert.Equal([new KeyAction(ActionKind.OpenTaskView)], _sink.Actions);
+    }
+
+    [Fact]
     public void Held_chord_fires_once_and_every_key_event_of_it_is_swallowed()
     {
         Assert.Equal(KeyDecision.Pass, Down(VirtualKeys.LWin));

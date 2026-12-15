@@ -37,4 +37,5 @@ public enum ActionKind
     LaunchTerminal,
     LaunchBrowser,
     LaunchFiles,
+    OpenTaskView,
 }

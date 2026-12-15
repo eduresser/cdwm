@@ -36,6 +36,16 @@ public class LaunchResolverTests
     }
 
     [Fact]
+    public void Task_view_runs_the_shell_command_and_ignores_overrides()
+    {
+        var overrides = new LaunchOverrides("x.exe", "y.exe", "z.exe");
+        var expected = new LaunchCommand("explorer.exe", "shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}");
+
+        Assert.Equal(expected, LaunchResolver.Resolve(LaunchKind.TaskView, overrides, Installed));
+        Assert.Equal(expected, LaunchResolver.Resolve(LaunchKind.TaskView, LaunchOverrides.None, Bare));
+    }
+
+    [Fact]
     public void Blank_override_falls_back_to_default()
     {
         var overrides = new LaunchOverrides("   ", "\"\"", "");
