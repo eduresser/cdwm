@@ -29,6 +29,14 @@ internal static class MaskKeyInjector
         return Native.SendInput(4, inputs, sizeof(Native.INPUT)) == 4;
     }
 
+    public static unsafe bool InjectEscape()
+    {
+        var inputs = stackalloc Native.INPUT[2];
+        inputs[0] = KeyInput(0, VirtualKeys.Escape);
+        inputs[1] = KeyInput(Native.KEYEVENTF_KEYUP, VirtualKeys.Escape);
+        return Native.SendInput(2, inputs, sizeof(Native.INPUT)) == 2;
+    }
+
     private static Native.INPUT KeyInput(uint flags, ushort vk = VirtualKeys.MaskKey)
     {
         var input = default(Native.INPUT);

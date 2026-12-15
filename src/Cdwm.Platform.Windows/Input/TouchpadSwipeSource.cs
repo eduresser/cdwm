@@ -102,6 +102,7 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
         private readonly ushort _countLink;
         private readonly SwipeDetector _detector;
         private readonly Dictionary<uint, TouchContact> _active = [];
+        private bool _closedTaskView;
 
         private Pad(GCHandle preparsed, ushort[] fingerLinks, ushort countLink, int width, int height)
         {
@@ -237,8 +238,17 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
                 contacts[n++] = contact;
 
             var signal = _detector.Feed(contacts);
-            if (signal is SwipeSignal.ThreeFingersDown or SwipeSignal.FingersLeft or SwipeSignal.FingersRight &&
-                TaskViewOnScreen())
+            if (contacts.Length == 0)
+                _closedTaskView = false;
+
+            // Three fingers landing on Task View close it; the rest of that touch makes and switches nothing.
+            if (signal == SwipeSignal.ThreeFingersDown && !_closedTaskView && TaskViewOnScreen())
+            {
+                _closedTaskView = true;
+                MaskKeyInjector.InjectEscape();
+            }
+
+            if (_closedTaskView)
                 return;
 
             switch (signal)
@@ -258,8 +268,7 @@ internal sealed unsafe class TouchpadSwipeSource : IDisposable
             }
         }
 
-        // Task View (and Alt+Tab) is a Xaml island that holds the foreground while shown; a swipe there only moves
-        // inside it, so no workspace is made for it.
+        // Task View (and Alt+Tab) is a Xaml island that holds the foreground while shown.
         private static bool TaskViewOnScreen()
         {
             var window = Native.GetForegroundWindow();
