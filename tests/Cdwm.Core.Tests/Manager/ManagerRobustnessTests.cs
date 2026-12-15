@@ -163,6 +163,21 @@ public class ManagerRobustnessTests
     }
 
     [Fact]
+    public void A_tiled_window_that_turns_fixed_size_after_showing_keeps_its_slot_and_its_neighbours_stay_put()
+    {
+        var world = ExactWorld();
+        world.Start(A, B);
+        var fixedSize = B with { Style = AppStyle & ~(WindowStyles.ThickFrame | WindowStyles.MaximizeBox) };
+
+        world.Handle(Alive(false, A, B));
+        var commands = world.Handle(Alive(false, A, fixedSize));
+
+        Assert.Equal(WindowState.Tiled, world.Manager.View.StateOf(B.Id));
+        Assert.Empty(Places(commands));
+        Assert.Equal([A.Id, B.Id], world.Space(Desktop1).Tree.Windows);
+    }
+
+    [Fact]
     public void A_reconcile_removes_dead_windows_without_a_hole_and_tiles_unknown_ones()
     {
         var world = ExactWorld();
