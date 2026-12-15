@@ -26,9 +26,9 @@ public class CiWorkflowTests
     }
 
     [Fact]
-    public void Runs_on_ubuntu_with_dotnet_10()
+    public void Runs_on_windows_with_dotnet_10()
     {
-        Assert.Matches(@"(?m)^\s*runs-on:\s*ubuntu-latest\s*$", Workflow);
+        Assert.Matches(@"(?m)^\s*runs-on:\s*windows-latest\s*$", Workflow);
         Assert.Matches(@"(?m)^\s*-?\s*uses:\s*actions/setup-dotnet@", Workflow);
         Assert.Matches(@"(?m)^\s*dotnet-version:\s*['""]?10\.", Workflow);
     }
